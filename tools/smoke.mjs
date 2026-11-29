@@ -72,6 +72,12 @@ async function main() {
   });
   await sleep(400);
 
+  // Erae support lives on /erae. The home page must not fetch any of it.
+  const eraeLoads = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /\/src\/app\/erae\/|\/tools\/erae-sim\/|\/styles\/erae\.css/.test(u)),
+  );
+  if (eraeLoads.length) problems.push(`home page loaded Erae files: ${eraeLoads.join(', ')}`);
+
   const first = await page.evaluate(() => ({
     readout: document.querySelector('#readout').textContent.trim(),
     modeRows: document.querySelectorAll('#spectrum .mode-row').length,

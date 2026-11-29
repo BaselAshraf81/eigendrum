@@ -14,14 +14,14 @@ const EDGE = 2;
 // Light on black, following the canvas palette (canvas.js buildRamp): the same
 // band edges, with the zero band widened a little so a nodal line survives
 // sampling at 42 x 24. Brightness rises monotonically with |u|.
-const EDGES = [0.08, 0.28, 0.55, 0.8];
+export const EDGES = [0.08, 0.28, 0.55, 0.8];
 const ZERO = [34, 26, 18]; // dim warm white: the drum face and its nodal lines
-const RIM = [70, 66, 60];
+export const RIM = [70, 66, 60];
 const BLACK = [0, 0, 0]; // the clamped boundary, so the shape reads at rest
 const POS = [[70, 14, 6], [140, 30, 12], [216, 50, 28], [255, 120, 70]];
 const NEG = [[8, 16, 70], [18, 38, 140], [30, 70, 230], [110, 150, 255]];
 
-function colour(v) {
+export function colour(v) {
   const a = Math.abs(v);
   if (a < EDGES[0]) return ZERO;
   const set = v > 0 ? POS : NEG;

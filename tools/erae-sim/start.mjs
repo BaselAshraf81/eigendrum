@@ -2,7 +2,7 @@
  * One command for Eigendrum and the Erae simulator: `npm run erae`.
  *
  * Starts tools/serve.mjs on port 8080, waits until it answers, then opens the
- * Eigendrum in the default browser. The simulator is docked inside that page.
+ * Eigendrum Erae page in the default browser, with the simulator docked in it.
  * Pass --no-open to skip opening.
  * Ctrl+C stops the server.
  */
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const PORT = 8080;
 const BASE = `http://localhost:${PORT}`;
 const SIM_URL = `${BASE}/tools/erae-sim/sim.html`;
-const APP_URL = `${BASE}/?sim`;
+const APP_URL = `${BASE}/erae?sim`;
 const shouldOpen = !process.argv.includes('--no-open');
 
 let server = null;

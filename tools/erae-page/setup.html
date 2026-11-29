@@ -1,0 +1,49 @@
+  <!-- Below the instrument, where the home page has its press band: what a first-time
+       player needs once, read before playing rather than while. The surface picture is
+       built by tools/erae-page/build.mjs from the same layout and paint code that
+       lights the Erae, so it cannot show a pad that is not there. -->
+  <section class="erae-setup" id="erae-setup" aria-labelledby="erae-setup-h">
+    <div class="erae-steps">
+      <h2 id="erae-setup-h">set up your erae 2</h2>
+      <ol>
+        <li>In Erae Lab, add one API zone at index 0 that covers the whole surface, then send
+          the layout to the Erae.</li>
+        <li>Plug the Erae into this computer over USB.</li>
+        <li>Open this page in Chrome or Opera, at eigendrum.com/erae or on localhost. Web MIDI
+          needs https or localhost, and Safari and Firefox do not offer it with SysEx.</li>
+        <li>Press <b>connect erae</b> and allow MIDI access when the browser asks.</li>
+      </ol>
+      <p>
+        Calibrate pressure on first use, or after changing the Erae's skin: press lightly
+        and hold for 3 seconds, then hard for 3 seconds. The two readings are kept in this
+        browser only, and <b>reset</b> forgets them.
+      </p>
+      <p>
+        If it does not connect, the status says why. <b>erae not found</b>: check the cable
+        and the layout. <b>no api zone</b>: add one in Erae Lab. <b>erae did not answer</b>:
+        the Erae is not running the API layout.
+      </p>
+      <p>
+        No Erae to hand? <a href="/erae?sim">Try it with the simulator</a>. It docks in the
+        corner of this page and speaks the same SysEx as the device, with the mouse in place
+        of your fingers.
+      </p>
+    </div>
+    <figure class="erae-surface">
+<!-- surface -->
+      <figcaption>
+        <span>
+          <b>note and faders.</b> The note the drum sounds, then pitch, ring-out and mallet.
+          Touch a fader or slide along it.
+        </span>
+        <span>
+          <b>the drum.</b> Tap to strike, harder for louder. Press outside the outline to
+          bend the pitch up.
+        </span>
+        <span>
+          <b>shapes.</b> Pads for every preset and two shapes of its own, the violet pen pad
+          for drawing, and a bend strip at the edge.
+        </span>
+      </figcaption>
+    </figure>
+  </section>

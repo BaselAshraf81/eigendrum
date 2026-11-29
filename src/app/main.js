@@ -16,7 +16,6 @@ import { FORMULA_EXAMPLES, formulaLabel } from './formulas.js';
 import { formulaToPolygon } from '../geom/curve.js';
 import { readHash, shareUrl, writeHash } from './share.js';
 import { freqToNote, harmonicity } from '../audio/notes.js';
-import { setupErae } from './erae/index.js';
 import {
   audibleAmps,
   decayTimes,
@@ -97,12 +96,6 @@ const els = {
   wav: el('btn-wav'),
   png: el('btn-png'),
   shareStatus: el('share-status'),
-  erae: el('btn-erae'),
-  eraeLabel: el('erae-label'),
-  eraeStatus: el('erae-status'),
-  eraeLine: el('erae-line'),
-  eraeLineText: el('erae-line-text'),
-  eraePress: el('erae-press'),
   bench: el('bench'),
   promoToast: el('promo-toast'),
   promoToastDismiss: el('promo-toast-dismiss'),
@@ -755,60 +748,77 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-const erae = setupErae({
-  state,
-  els: {
-    button: els.erae,
-    label: els.eraeLabel,
-    status: els.eraeStatus,
-    line: els.eraeLine,
-    lineText: els.eraeLineText,
-    press: els.eraePress,
-    banner: els.statusBanner,
-    calibrate: el('erae-calibrate'),
-    calibrateReset: el('erae-calibrate-reset'),
-    pressure: el('erae-pressure-text'),
-  },
-  strike,
-  containsPoint: (x, y) => board.containsShapePoint(x, y),
-  ensureAudio,
-  sliders: { pitch: els.pitch, bright: els.bright, mallet: els.mallet },
-  presetIds: PRESETS.map((p) => p.id),
-  selectPreset: choosePreset,
-  selectShape: chooseShape,
-  isSolving: () => !els.solving.hidden,
-  setBend,
-  advance: advanceHidden,
-  drawing: {
-    enter() {
-      if (state.drawMode) setDrawMode(false);
-      state.eraeDraw = true;
-      state.stroke = [];
-      clearNotice();
-      showPrompt();
+/* Erae 2 support lives on its own page, erae.html, which tools/erae-page.mjs builds
+ * from index.html and marks with data-page="erae". Only that page imports
+ * src/app/erae/, so the home page never requests a byte of it. Until the import
+ * resolves, and for good on the home page, the frame loop talks to this stand-in. */
+let erae = { send() {}, cancelDraw() {}, drumChanged() {} };
+if (document.body.dataset.page === 'erae') {
+  import('./erae/index.js')
+    .then(({ setupErae }) => {
+      erae = startErae(setupErae);
+    })
+    .catch((err) => console.error('erae support failed to load', err));
+}
+
+function startErae(setupErae) {
+  return setupErae({
+    state,
+    els: {
+      button: el('btn-erae'),
+      label: el('erae-label'),
+      status: el('erae-status'),
+      line: el('erae-line'),
+      lineText: el('erae-line-text'),
+      press: el('erae-press'),
+      banner: els.statusBanner,
+      calibrate: el('erae-calibrate'),
+      calibrateReset: el('erae-calibrate-reset'),
+      pressure: el('erae-pressure-text'),
+      simLink: el('erae-sim-link'),
     },
-    leave() {
-      state.eraeDraw = false;
-      state.stroke = [];
-      showPrompt();
-    },
-    preview(points) {
-      state.stroke = points;
-    },
-    // The same conversion and solve as finishStroke below, for a stroke that came from the Erae.
-    submit(points) {
-      // A finger on the Erae wobbles more than a mouse, so small kinks are simplified away
-      // before the self-crossing check rather than refused by it.
-      const result = strokeToPolygon(points, { tolerance: 0.02 });
-      if (!result.ok) {
-        showNotice(result.error);
+    strike,
+    containsPoint: (x, y) => board.containsShapePoint(x, y),
+    ensureAudio,
+    sliders: { pitch: els.pitch, bright: els.bright, mallet: els.mallet },
+    presetIds: PRESETS.map((p) => p.id),
+    selectPreset: choosePreset,
+    selectShape: chooseShape,
+    isSolving: () => !els.solving.hidden,
+    setBend,
+    advance: advanceHidden,
+    drawing: {
+      enter() {
+        if (state.drawMode) setDrawMode(false);
+        state.eraeDraw = true;
+        state.stroke = [];
+        clearNotice();
+        showPrompt();
+      },
+      leave() {
+        state.eraeDraw = false;
+        state.stroke = [];
+        showPrompt();
+      },
+      preview(points) {
+        state.stroke = points;
+      },
+      // The same conversion and solve as finishStroke below, for a stroke that came from the Erae.
+      submit(points) {
+        // A finger on the Erae wobbles more than a mouse, so small kinks are simplified away
+        // before the self-crossing check rather than refused by it.
+        const result = strokeToPolygon(points, { tolerance: 0.02 });
+        if (!result.ok) {
+          showNotice(result.error);
+          return result;
+        }
+        solve({ kind: 'custom', polygon: result.polygon });
         return result;
-      }
-      solve({ kind: 'custom', polygon: result.polygon });
-      return result;
+      },
     },
-  },
-});
+  });
+}
+
 /**
  * Steps the strike clock and fills state.fieldBuf for this moment. Both the frame
  * loop and the hidden-page Erae tick call it, with timestamps from one time base

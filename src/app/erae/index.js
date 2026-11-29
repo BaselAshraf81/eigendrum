@@ -68,10 +68,11 @@ function loadSimShim() {
 
 /**
  * state: main's app state (read only here). els: { button, label, status, line,
- * lineText, press, banner, calibrate, calibrateReset, pressure }: the connect
+ * lineText, press, banner, calibrate, calibrateReset, pressure, simLink }: the connect
  * button, its label, the status text, the slim line shown while connected, its
  * text, the off-drum press toggle, the page's top banner, hidden while an Erae is
- * in use, the calibrate and reset buttons, and the text naming the pressure range.
+ * in use, the calibrate and reset buttons, the text naming the pressure range, and
+ * the console's link to the simulator.
  * strike(x, y, vel) is the mouse strike path, containsPoint tells whether a drum
  * coordinate lies inside the outline, ensureAudio unlocks sound on a click.
  * sliders: { pitch, bright, mallet } range inputs. presetIds lists the presets in
@@ -351,12 +352,12 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   });
 
   function showPressure() {
-    els.pressure.textContent = `pressure light ${pressure.light.toFixed(2)}, hard ${pressure.hard.toFixed(2)}`;
+    els.pressure.textContent = `light ${pressure.light.toFixed(2)}, hard ${pressure.hard.toFixed(2)}`;
   }
   function stopCalibration(text) {
     calibration = null;
     calibrationText = '';
-    els.calibrate.textContent = 'calibrate pressure';
+    els.calibrate.textContent = 'calibrate';
     els.status.textContent = text;
   }
   /** Two timed presses. Until both are done every touch goes to the calibration and does nothing else. */
@@ -386,6 +387,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   els.calibrate.addEventListener('click', () => {
     if (calibration) stopCalibration('calibration cancelled');
     else if (link.connected) startCalibration();
+    else els.status.textContent = 'connect the erae first, then calibrate';
   });
   els.calibrateReset.addEventListener('click', () => {
     forgetPressure();
@@ -395,6 +397,11 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     else els.status.textContent = 'pressure reset to the default';
   });
   showPressure();
+  // With the simulator docked, the console's simulator link leads back out of it.
+  if (SIM_REQUESTED && els.simLink) {
+    els.simLink.href = '/erae';
+    els.simLink.textContent = 'leave the simulator';
+  }
   function showLine(on) {
     els.line.hidden = !on;
     // The banner is about the website, not the instrument; once an Erae is in use it stays out of the way.

@@ -1,0 +1,42 @@
+    <!-- The Erae console: every control that talks to the controller, in one row between
+         the masthead and the sheet, so it stays in view while you play. Plaster and ink
+         only. Vermilion, ultramarine and chrome yellow already have their jobs below. -->
+    <section class="console" aria-labelledby="console-h">
+      <h2 id="console-h">erae 2</h2>
+      <p class="console-phone">
+        Web MIDI needs Chrome or Opera on a desktop or laptop, with the Erae plugged in over
+        USB. On this device the drum below plays as usual.
+      </p>
+      <div class="console-group console-link">
+        <button type="button" id="btn-erae" class="chip chip-solid" aria-describedby="erae-status">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect x="3" y="6" width="18" height="12" stroke="currentColor" stroke-width="2" fill="none" />
+            <circle cx="8" cy="12" r="1.5" fill="currentColor" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+            <circle cx="16" cy="12" r="1.5" fill="currentColor" />
+          </svg>
+          <span id="erae-label">connect erae</span>
+        </button>
+        <!-- The line under the button updates twice a second while connected, so it is not
+             a live region: a screen reader would repeat the frame rate forever. News goes
+             to the status text, which is. -->
+        <div class="console-state">
+          <p class="console-line" id="erae-line" hidden><span id="erae-line-text">erae 2 connected</span></p>
+          <p class="console-status" id="erae-status" aria-live="polite">not connected</p>
+        </div>
+      </div>
+      <div class="console-group" role="group" aria-labelledby="console-pressure-h">
+        <span class="console-label" id="console-pressure-h">pressure</span>
+        <span class="console-datum" id="erae-pressure-text">light 0.10, hard 0.90</span>
+        <button type="button" id="erae-calibrate" class="chip chip-tiny" aria-describedby="erae-status">calibrate</button>
+        <button type="button" id="erae-calibrate-reset" class="chip chip-tiny" aria-label="reset pressure calibration">reset</button>
+      </div>
+      <label class="console-group console-toggle">
+        <input type="checkbox" id="erae-press" checked />
+        <span>pressing off the drum bends pitch</span>
+      </label>
+      <p class="console-group console-more">
+        <a id="erae-sim-link" href="/erae?sim">try it with the simulator</a>
+        <a href="#erae-setup">set up your erae 2</a>
+      </p>
+    </section>
