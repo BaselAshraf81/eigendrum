@@ -4,21 +4,24 @@
  * sound, the field, the solve) stays where it was. main.js only calls
  * setupErae() once, send() every frame and drumChanged() after each solve.
  *
- * Around the drum sit faders, preset buttons, a draw button and a tension strip
+ * Around the drum sit faders, preset pads, a pen pad and a tension strip
  * (layout.js). A finger belongs to whatever it first touched until it lifts, so
- * a fader can be dragged across the drum without striking it. The draw button
- * hands the whole surface to one finger tracing a new outline (pen.js).
+ * a fader can be dragged across the drum without striking it, and a strike that
+ * slides off the drum cannot drag a fader. The pen pad hands the whole surface
+ * to one finger tracing a new outline (pen.js).
  */
 import { EraeLink, ZONE, unavailableReason } from './link.js';
 import { EraeRaster } from './raster.js';
 import { layout, contains } from './layout.js';
 import { paintControls } from './controls.js';
-import { paintPen, toStrokeSpace } from './pen.js';
+import { PenSession, paintPen } from './pen.js';
+import { LedStream } from './leds.js';
+import { MARGIN, PressTracker, bendFraction, outlineDistance } from './press.js';
+import { CUE_MS, paintMalletCue } from './cue.js';
+import { EXTRA_SHAPES } from './shapes.js';
 import { freqToNote } from '../../audio/notes.js';
 import { startBackground, stopBackground } from './background.js';
 
-// The LEDs do not need the display's frame rate. 25 images a second looks smooth and keeps USB quiet.
-const LED_INTERVAL_MS = 40;
 // A page whose frame loop has been silent this long is hidden, minimised or covered, whatever document.hidden says.
 const FRAME_STALE_MS = 120;
 // Even a feather touch should be heard, so pressure scales loudness from this floor up to full.
@@ -30,10 +33,18 @@ const MAX_BEND = 4;
 const BEND_SMOOTH = 0.007;
 const RELEASE_SMOOTH = 0.05;
 const ACTION_CLICK = 0;
-const ACTION_SLIDE = 1;
 const ACTION_RELEASE = 2;
 // How long the border stays red after an outline is refused.
 const REFUSED_MS = 700;
+// The Erae's sequencer replays recorded touches exactly like live ones, so a replayed
+// tap on a preset would throw away a shape that was just drawn. For this long after a
+// drawn or typed shape is solved, preset pads do nothing.
+const PRESET_GUARD_MS = 2000;
+// Switching back from another Erae layout means pressing the device's own buttons
+// along the top edge, and those presses reach us as touches on the top row.
+const IDLE_MS = 1000;
+const TOP_GUARD_MS = 300;
+const LINE_MS = 500;
 
 const SIM_REQUESTED = /[?&]sim(=|&|$)/.test(location.search);
 let simShimLoaded = false;
@@ -53,11 +64,15 @@ function loadSimShim() {
 }
 
 /**
- * state: main's app state (read only here). els: { button, label, status }.
+ * state: main's app state (read only here). els: { button, label, status, line,
+ * lineText, press, banner }: the connect button, its label, the status text, the
+ * slim line shown while connected, its text, the off-drum press toggle, and the
+ * page's top banner, hidden while an Erae is in use.
  * strike(x, y, vel) is the mouse strike path, containsPoint tells whether a drum
  * coordinate lies inside the outline, ensureAudio unlocks sound on a click.
  * sliders: { pitch, bright, mallet } range inputs. presetIds lists the presets in
- * button order and selectPreset(id) is what an on-screen preset button does.
+ * button order and selectPreset(id) is what an on-screen preset button does;
+ * selectShape(source) solves one of the extra shapes in shapes.js.
  * isSolving() is true while a solve runs. setBend(factor, smoothing) retunes
  * everything ringing. advance(now) steps the strike clock and field without drawing,
  * for frames built while the page is hidden.
@@ -66,31 +81,38 @@ function loadSimShim() {
  * submit(points) runs the same conversion and solve as a mouse stroke and returns
  * { ok, error }. Points are in the stroke space of the on-screen draw mode.
  */
-export function setupErae({ state, els, strike, containsPoint, ensureAudio, sliders, presetIds, selectPreset, isSolving, setBend, advance, drawing }) {
+export function setupErae({ state, els, strike, containsPoint, ensureAudio, sliders, presetIds, selectPreset, selectShape, isSolving, setBend, advance, drawing }) {
   const raster = new EraeRaster();
-  let lastSend = 0;
+  const leds = new LedStream((x, y, w, h, rgb) => link.send(x, y, w, h, rgb));
+  const press = new PressTracker();
+  const padCount = presetIds.length + EXTRA_SHAPES.length;
   let lastFrame = 0;
-  let lastImage = null;
   let busy = false;
   let ui = null;
   let uiKey = '';
   // finger id -> the rectangle it landed on, until it lifts
   const owners = new Map();
   let tension = -1;
-  // Drawing on the surface: the finger that owns the stroke, its points in LED
-  // units and in stroke space, and the red border timer (0 = not stamped yet).
-  let penOn = false;
-  let penId = null;
-  let penZone = [];
-  let penStroke = [];
+  // Whether a bend is applied, and its factor, so an unchanged bend is not re-sent every frame.
+  let bent = false;
+  let bentFactor = 1;
+  let pressOn = true;
+  let pen = null;
+  // The red border timer and the mallet cue timer: -1 off, 0 waiting for the first frame to stamp it.
   let refusedUntil = -1;
+  let cueUntil = -1;
   let lastStatus = '';
   let penImage = null;
+  let presetGuardUntil = 0;
+  let lastTouch = -Infinity;
+  let topGuardUntil = 0;
+  let lineAt = -Infinity;
+
   function layoutFor(width, height) {
     const key = width + 'x' + height;
     if (key !== uiKey) {
       uiKey = key;
-      ui = layout(width, height, presetIds.length);
+      ui = layout(width, height, padCount);
     }
     return ui;
   }
@@ -107,73 +129,88 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  function bend(z) {
-    tension = z;
-    setBend(2 ** ((MAX_BEND * z) / 12), BEND_SMOOTH);
+  /**
+   * The strip and the off-drum press each ask for a bend; the larger wins. When
+   * neither is held the pitch springs back. Called on every finger message and
+   * every frame, because the press is smoothed over time.
+   */
+  function applyBend(now) {
+    const pressed = press.active ? bendFraction(press.value(now)) : 0;
+    if (tension < 0 && !press.active) {
+      if (!bent) return;
+      bent = false;
+      bentFactor = 1;
+      setBend(1, RELEASE_SMOOTH);
+      return;
+    }
+    const factor = 2 ** ((MAX_BEND * Math.max(tension, pressed, 0)) / 12);
+    if (bent && Math.abs(factor - bentFactor) < 1e-4) return;
+    bent = true;
+    bentFactor = factor;
+    setBend(factor, BEND_SMOOTH);
   }
 
-  function releaseTension() {
+  function releaseAll() {
+    owners.clear();
+    press.clear();
     tension = -1;
-    setBend(1, RELEASE_SMOOTH);
+    applyBend(performance.now());
   }
 
   function enterPen() {
-    // Fingers already holding a fader or the strip lose their claim, so nothing keeps moving under the pen.
-    owners.clear();
-    if (tension >= 0) releaseTension();
-    penOn = true;
-    penId = null;
-    penZone = [];
-    penStroke = [];
+    // Fingers already holding a fader, the strip or a press lose their claim, so nothing keeps moving under the pen.
+    releaseAll();
+    pen = new PenSession(link.zone.width, link.zone.height);
     refusedUntil = -1;
     drawing.enter();
-    els.status.textContent = 'draw on the erae';
+    els.status.textContent = 'draw on the erae, then press the green pad';
   }
+
   function leavePen() {
-    penOn = false;
-    penId = null;
+    pen = null;
     drawing.leave();
     els.status.textContent = lastStatus;
   }
-  /** One finger draws; every other finger is ignored until it lifts. A tap on the lit button cancels. */
-  function onPenFinger(f, u) {
-    if (f.action === ACTION_CLICK && penId === null) {
-      if (u.draw && contains(u.draw, f.x, f.y)) {
-        leavePen();
-        return;
-      }
-      penId = f.id;
-      refusedUntil = -1;
-      penZone = [];
-      penStroke = [];
-      drawing.preview(penStroke);
-      els.status.textContent = 'draw on the erae';
-    }
-    if (f.id !== penId) return;
-    const last = penZone[penZone.length - 1];
-    if (!last || last.x !== f.x || last.y !== f.y) {
-      penZone.push({ x: f.x, y: f.y });
-      penStroke.push(toStrokeSpace(f.x, f.y, link.zone.width, link.zone.height));
-    }
-    if (f.action !== ACTION_RELEASE) return;
-    const result = drawing.submit(penStroke);
-    penId = null;
+
+  function submitPen() {
+    const result = drawing.submit(pen.stroke());
     if (result.ok) {
       leavePen();
       return;
     }
-    // Refused: stay in draw mode with a clean canvas, say why, and flash the border.
-    penZone = [];
-    penStroke = [];
-    drawing.preview(penStroke);
+    // Refused: stay in pen mode with the points kept, say why, and flash the border.
     refusedUntil = 0;
     els.status.textContent = result.error;
   }
+
+  /** The canvas owns every touch. 'done' submits, 'clear' wipes, and 'clear' on an empty canvas leaves. */
+  function onPenFinger(f, now) {
+    const pad = pen.touch(f, now);
+    if (pad === 'done') {
+      submitPen();
+      if (!pen) return;
+    } else if (pad === 'clear') {
+      if (!pen.points.length) {
+        leavePen();
+        return;
+      }
+      pen.clear();
+      refusedUntil = -1;
+      els.status.textContent = 'draw on the erae, then press the green pad';
+    }
+    drawing.preview(pen.preview());
+  }
+
   function onFinger(f) {
     if (f.zone !== ZONE || !link.zone) return;
+    const now = performance.now();
+    if (now - lastTouch > IDLE_MS) topGuardUntil = now + TOP_GUARD_MS;
+    lastTouch = now;
+    // A new touch on the top row just after a quiet spell is most likely the Erae's own layout buttons.
+    if (f.action === ACTION_CLICK && now < topGuardUntil && f.y >= link.zone.height - 1) return;
     const u = layoutFor(link.zone.width, link.zone.height);
-    if (penOn) {
-      onPenFinger(f, u);
+    if (pen) {
+      onPenFinger(f, now);
       return;
     }
     if (f.action === ACTION_CLICK) {
@@ -183,16 +220,33 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     const own = owners.get(f.id);
     if (f.action === ACTION_RELEASE) {
       owners.delete(f.id);
-      if (own && own.kind === 'tension' && ![...owners.values()].some((o) => o.kind === 'tension')) releaseTension();
+      press.drop(f.id);
+      if (own && own.kind === 'tension' && ![...owners.values()].some((o) => o.kind === 'tension')) tension = -1;
+      applyBend(now);
       return;
     }
     if (!own) return;
     // The strip is a spring-loaded ribbon: the finger's height sets the bend, so pressure is left to the strike.
-    if (own.kind === 'fader') setSlider(sliders[own.rect.name], f.y, own.rect);
-    else if (own.kind === 'tension') bend(Math.min(1, Math.max(0, (f.y - own.rect.y) / own.rect.h)));
-    else if (f.action === ACTION_CLICK && own.kind === 'preset' && !isSolving()) selectPreset(presetIds[own.rect.index]);
-    else if (f.action === ACTION_CLICK && own.kind === 'draw') enterPen();
-    else if (f.action === ACTION_CLICK && own.kind === 'drum') strikeAt(f);
+    if (own.kind === 'fader') {
+      setSlider(sliders[own.rect.name], f.y, own.rect);
+    } else if (own.kind === 'tension') {
+      tension = Math.min(1, Math.max(0, (f.y - own.rect.y) / own.rect.h));
+      applyBend(now);
+    } else if (own.kind === 'press') {
+      if (!pressOn) return;
+      press.set(f.id, f.z);
+      applyBend(now);
+    } else if (f.action === ACTION_CLICK && own.kind === 'preset') {
+      choosePad(own.rect.index, now);
+    } else if (f.action === ACTION_CLICK && own.kind === 'draw') {
+      enterPen();
+    }
+  }
+
+  function choosePad(index, now) {
+    if (isSolving() || now < presetGuardUntil) return;
+    if (index < presetIds.length) selectPreset(presetIds[index]);
+    else selectShape(EXTRA_SHAPES[index - presetIds.length].source);
   }
 
   function target(u, f) {
@@ -202,36 +256,84 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     if (p) return { kind: 'preset', rect: p };
     if (u.draw && contains(u.draw, f.x, f.y)) return { kind: 'draw', rect: u.draw };
     if (u.tension && contains(u.tension, f.x, f.y)) return { kind: 'tension', rect: u.tension };
-    if (contains(u.drum, f.x, f.y)) return { kind: 'drum', rect: u.drum };
+    if (contains(u.drum, f.x, f.y)) return onDrum(f, u.drum);
     return null;
   }
 
-  function strikeAt(f) {
-    if (state.drawMode || !state.drum || !raster.ready) return;
+  /**
+   * A touch on the drum region strikes when it is inside the outline. Clear of the
+   * outline by more than MARGIN it is a hand pressing the head taut; nearer than
+   * that it does nothing, so a strike that just misses the rim does not bend.
+   */
+  function onDrum(f, rect) {
+    if (state.drawMode || !state.drum || !raster.ready) return null;
     const p = raster.toDrum(f.x, f.y);
-    if (!containsPoint(p.x, p.y)) return;
-    strike(p.x, p.y, Math.min(1, PRESSURE_FLOOR + PRESSURE_SLOPE * f.z));
+    if (containsPoint(p.x, p.y)) {
+      strike(p.x, p.y, Math.min(1, PRESSURE_FLOOR + PRESSURE_SLOPE * f.z));
+      return { kind: 'drum', rect };
+    }
+    const away = outlineDistance(state.drum.mesh.polygon, p.x, p.y) * raster.fit.scale;
+    if (away <= MARGIN) return null;
+    return { kind: 'press', rect };
   }
 
   const fraction = (input) => (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min));
 
+  function selectedPad() {
+    const k = presetIds.indexOf(state.presetId);
+    if (k >= 0) return k;
+    const e = EXTRA_SHAPES.findIndex((s) => s.source === state.source);
+    return e >= 0 ? presetIds.length + e : -1;
+  }
+
   function paint(rgb, width) {
-    const u = ui;
     const note = state.drum && state.freqs && !state.drawMode ? freqToNote(state.freqs[0]) : null;
-    paintControls(rgb, width, u, {
+    paintControls(rgb, width, ui, {
       faders: { pitch: fraction(sliders.pitch), bright: fraction(sliders.bright), mallet: fraction(sliders.mallet) },
       note: note ? note.name + note.octave : '',
-      selected: presetIds.indexOf(state.presetId),
+      selected: selectedPad(),
       tension,
     });
   }
 
+  /** The mallet's size as a faint ring on the drum, for CUE_MS after the mallet moves. */
+  function paintCue(rgb, width, u, now) {
+    if (cueUntil === 0) cueUntil = now + CUE_MS;
+    if (cueUntil < 0) return;
+    if (now > cueUntil) {
+      cueUntil = -1;
+      return;
+    }
+    const { scale, mx, my } = raster.fit;
+    const radius = (Number(sliders.mallet.value) / 100) * scale;
+    paintMalletCue(rgb, width, u.drum, mx, my, radius, fraction(sliders.mallet), (cueUntil - now) / CUE_MS);
+  }
+
+  sliders.mallet.addEventListener('input', () => {
+    if (link.connected) cueUntil = 0;
+  });
+
+  els.press.addEventListener('change', () => {
+    pressOn = els.press.checked;
+    if (pressOn) return;
+    press.clear();
+    applyBend(performance.now());
+  });
+
+  function showLine(on) {
+    els.line.hidden = !on;
+    // The banner is about the website, not the instrument; once an Erae is in use it stays out of the way.
+    if (on && els.banner) els.banner.hidden = true;
+  }
+
   const link = new EraeLink({
     onStatus: (text) => {
-      lastStatus = text;
-      if (penOn && !link.connected) leavePen();
-      els.status.textContent = text;
+      // While connected the slim line says it, so the status text is kept for news.
+      lastStatus = link.connected ? '' : text;
+      if (pen && !link.connected) leavePen();
+      els.status.textContent = lastStatus;
       els.label.textContent = link.connected ? 'disconnect erae' : 'connect erae';
+      showLine(link.connected);
       if (link.connected) startBackground(hiddenFrame);
       else stopBackground();
     },
@@ -242,8 +344,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     if (busy) return;
     if (link.connected) {
       link.disconnect();
-      owners.clear();
-      if (tension >= 0) releaseTension();
+      releaseAll();
       return;
     }
     // Erae touches are not user gestures, so audio is unlocked by this click.
@@ -260,7 +361,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
         return;
       }
       raster.reset();
-      lastImage = null;
+      leds.reset();
       await link.connect();
     } catch (err) {
       console.error('erae connect failed', err);
@@ -281,34 +382,54 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     }
   }
 
-  /** The field as an LED image, only when it changed and no more often than LED_INTERVAL_MS. */
+  /** The regions sent separately while playing: the drum is paced, the side controls go when they change. */
+  function playPlan(u, width, height) {
+    if (!u.left) return { key: 'play', regions: [{ name: 'drum', rect: { x: 0, y: 0, w: width, h: height }, paced: true }] };
+    return {
+      key: 'play',
+      regions: [
+        { name: 'drum', rect: u.drum, paced: true },
+        { name: 'left', rect: u.left, paced: false },
+        { name: 'right', rect: u.right, paced: false },
+      ],
+    };
+  }
+
   function sendImage(now) {
-    if (!link.connected || now - lastSend < LED_INTERVAL_MS) return;
+    if (!link.connected) return;
     const { width, height } = link.zone;
     const u = layoutFor(width, height);
+    applyBend(now);
     let rgb;
-    if (penOn) {
+    let plan;
+    if (pen) {
+      pen.expire(now);
       // The red border is timed from the first frame that shows it, like the strike clock in main.js.
       if (refusedUntil === 0) refusedUntil = now + REFUSED_MS;
       if (refusedUntil > 0 && now > refusedUntil) refusedUntil = -1;
       if (!penImage || penImage.length !== width * height * 3) penImage = new Uint8Array(width * height * 3);
       rgb = penImage;
-      paintPen(rgb, width, height, penZone, u.draw, refusedUntil >= 0);
-    } else if (state.drawMode || !state.drum) {
-      if (!raster.ready) return;
-      rgb = raster.blank();
+      paintPen(rgb, width, height, pen, refusedUntil >= 0);
+      plan = { key: 'pen', regions: [{ name: 'zone', rect: { x: 0, y: 0, w: width, h: height }, paced: true }] };
     } else {
-      raster.prepare(state.drum, width, height, u.drum);
-      const struck = state.view === 'struck' && state.strike;
-      rgb = raster.render(state.fieldBuf, struck ? state.strike.refAmp : 1);
+      if (state.drawMode || !state.drum) {
+        if (!raster.ready) return;
+        rgb = raster.blank();
+      } else {
+        raster.prepare(state.drum, width, height, u.drum);
+        const struck = state.view === 'struck' && state.strike;
+        rgb = raster.render(state.fieldBuf, struck ? state.strike.refAmp : 1);
+        paintCue(rgb, width, u, now);
+      }
+      paint(rgb, width);
+      plan = playPlan(u, width, height);
     }
-    if (!penOn) paint(rgb, width);
-    if (lastImage && lastImage.every((v, i) => v === rgb[i])) return;
-    lastImage = rgb.slice();
-    lastSend = now;
-    link.send(rgb);
+    leds.frame(now, rgb, width, height, plan, state.voices.length);
+    if (now - lineAt >= LINE_MS) {
+      lineAt = now;
+      els.lineText.textContent = `erae 2 connected, ${width} x ${height}, led ${leds.fps(now)} fps, eigendrum.com`;
+    }
   }
-
 
   return {
     /** Called each frame after the canvas is drawn. */
@@ -316,13 +437,16 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       lastFrame = now;
       sendImage(now);
     },
-    /** A new drum was solved: the old fit no longer describes it. */
     /** The page started its own draw mode, which takes the surface back from the pen. */
     cancelDraw() {
-      if (penOn) leavePen();
+      if (pen) leavePen();
     },
+    /** A new drum was solved: the old fit no longer describes it. */
     drumChanged() {
       raster.reset();
+      const src = state.source;
+      const drawn = src && (src.kind === 'custom' || src.kind === 'formula') && !EXTRA_SHAPES.some((s) => s.source === src);
+      if (drawn) presetGuardUntil = performance.now() + PRESET_GUARD_MS;
       if (link.connected) raster.prepare(state.drum, link.zone.width, link.zone.height, layoutFor(link.zone.width, link.zone.height).drum);
     },
   };

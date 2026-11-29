@@ -12,10 +12,10 @@ const FADER_COLOURS = {
   mallet: { track: [0, 10, 4], fill: [8, 66, 28], handle: [60, 215, 105] }, // green
 };
 const NOTE = [190, 180, 160];
-const PRESET_IDLE = [26, 22, 6];
+const PRESET_IDLE = [40, 33, 8];
 const PRESET_ON = [235, 195, 25]; // chrome yellow marks the selection, as on screen
 // Violet is not used anywhere else on the surface, so the pen is never mistaken for a preset.
-const DRAW_IDLE = [22, 6, 32];
+const DRAW_IDLE = [44, 12, 64];
 const DRAW_TIP = [215, 110, 255];
 const TENSION_IDLE = [14, 14, 14];
 const TENSION_LIT = [96, 96, 96];
@@ -52,7 +52,7 @@ function put(rgb, width, i, j, c) {
   rgb[o + 2] = c[2];
 }
 
-function fillRect(rgb, width, r, c) {
+export function fillRect(rgb, width, r, c) {
   for (let j = r.y; j < r.y + r.h; j++) {
     for (let i = r.x; i < r.x + r.w; i++) put(rgb, width, i, j, c);
   }
@@ -67,11 +67,12 @@ function fader(rgb, width, r, value, colours) {
   }
 }
 
-/** A 2 x 2 button holds a pen as a rising diagonal: the bright LED is the nib, bottom left. */
-export function drawButton(rgb, width, r, ground) {
+/** The pen pad holds a pen as a rising diagonal: the bright LED is the nib, bottom left. */
+function drawButton(rgb, width, r, ground) {
   fillRect(rgb, width, r, ground);
   put(rgb, width, r.x, r.y, DRAW_TIP);
   put(rgb, width, r.x + 1, r.y + 1, DRAW_TIP.map((v) => v >> 1));
+  if (r.w > 2) put(rgb, width, r.x + 2, r.y + 1, DRAW_TIP.map((v) => v >> 2));
 }
 function text(rgb, width, r, s) {
   // The octave goes first when space is short: the letter matters more than the digit.

@@ -100,6 +100,9 @@ const els = {
   erae: el('btn-erae'),
   eraeLabel: el('erae-label'),
   eraeStatus: el('erae-status'),
+  eraeLine: el('erae-line'),
+  eraeLineText: el('erae-line-text'),
+  eraePress: el('erae-press'),
   bench: el('bench'),
   promoToast: el('promo-toast'),
   promoToastDismiss: el('promo-toast-dismiss'),
@@ -754,13 +757,22 @@ function frame(now) {
 
 const erae = setupErae({
   state,
-  els: { button: els.erae, label: els.eraeLabel, status: els.eraeStatus },
+  els: {
+    button: els.erae,
+    label: els.eraeLabel,
+    status: els.eraeStatus,
+    line: els.eraeLine,
+    lineText: els.eraeLineText,
+    press: els.eraePress,
+    banner: els.statusBanner,
+  },
   strike,
   containsPoint: (x, y) => board.containsShapePoint(x, y),
   ensureAudio,
   sliders: { pitch: els.pitch, bright: els.bright, mallet: els.mallet },
   presetIds: PRESETS.map((p) => p.id),
   selectPreset: choosePreset,
+  selectShape: chooseShape,
   isSolving: () => !els.solving.hidden,
   setBend,
   advance: advanceHidden,
@@ -782,7 +794,9 @@ const erae = setupErae({
     },
     // The same conversion and solve as finishStroke below, for a stroke that came from the Erae.
     submit(points) {
-      const result = strokeToPolygon(points);
+      // A finger on the Erae wobbles more than a mouse, so small kinks are simplified away
+      // before the self-crossing check rather than refused by it.
+      const result = strokeToPolygon(points, { tolerance: 0.02 });
       if (!result.ok) {
         showNotice(result.error);
         return result;
@@ -1149,6 +1163,13 @@ function choosePreset(id) {
   setFormulaMode(false);
   setDrawMode(false);
   solve({ kind: 'preset', id });
+}
+
+/** An Erae pad for a shape that is not a preset: a formula or an outline, solved like any other. */
+function chooseShape(source) {
+  setFormulaMode(false);
+  setDrawMode(false);
+  solve(source);
 }
 
 function updatePresetChips() {

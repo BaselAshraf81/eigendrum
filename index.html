@@ -733,7 +733,8 @@
                 <rect x="3" y="20" width="18" height="2" fill="currentColor" />
               </svg>
               <span>sound</span>
-            </button>
+            </button>
+
             <button type="button" id="btn-png" class="chip chip-invert">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <rect x="3" y="4" width="18" height="14" stroke="currentColor" stroke-width="2" fill="none" />
@@ -754,6 +755,15 @@
               </svg>
               <span id="erae-label">connect erae</span>
             </button>
+          <p class="bench-status" id="erae-status" aria-live="polite"></p>
+          <!-- Shown only while an Erae is connected. The text updates twice a second, so it
+               is not a live region: a screen reader would repeat the frame rate forever. -->
+          <div class="erae-line" id="erae-line" hidden>
+            <span id="erae-line-text">erae 2 connected</span>
+            <label class="erae-toggle">
+              <input type="checkbox" id="erae-press" checked />
+              pressing off the drum bends pitch
+            </label>
           </div>
           <p class="bench-status" id="erae-status" aria-live="polite"></p>
         </div>

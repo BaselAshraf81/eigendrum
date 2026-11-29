@@ -1383,6 +1383,26 @@ input[type='range']::-moz-range-thumb {
   min-height: 1.1rem;
   text-align: right;
 }
+/* One slim line while an Erae is connected. Colour is inherited from the panel,
+ * the same as the status text above it, so it keeps that text's contrast. */
+.erae-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  font-size: 0.8rem;
+}
+.erae-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+.erae-toggle input {
+  margin: 0;
+  accent-color: currentColor;
+}
 
 /* ------------------------------------------------------------------ about */
 

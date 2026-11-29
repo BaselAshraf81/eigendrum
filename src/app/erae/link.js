@@ -99,9 +99,10 @@ export class EraeLink {
     this.onStatus(`erae connected, ${m.width} x ${m.height}`);
     return true;
   }
-  send(rgb) {
+  /** Draws rgb (w * h * 3 bytes) with its bottom left LED at (x, y). */
+  send(x, y, w, h, rgb) {
     if (!this.zone) return;
-    this.output.send(drawImage(ZONE, 0, 0, this.zone.width, this.zone.height, rgb));
+    this.output.send(drawImage(ZONE, x, y, w, h, rgb));
   }
   disconnect() {
     this.release();
