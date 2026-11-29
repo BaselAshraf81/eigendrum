@@ -9,6 +9,7 @@ import puppeteer from 'puppeteer';
 import { mkdirSync } from 'node:fs';
 
 const OUT = new URL('../.smoke/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const BASE = process.env.BASE || 'http://localhost:8080';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 mkdirSync(OUT, { recursive: true });
@@ -30,7 +31,7 @@ for (const [name, width, height] of [
     if (m.type() === 'error') problems.push(`${name} console.error: ${m.text()}`);
   });
 
-  await page.goto('http://localhost:8080', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#facts')?.children.length > 0, {
     timeout: 30000,
   });
@@ -59,6 +60,14 @@ for (const [name, width, height] of [
   // wordmark on a phone, so the source chip is dropped there - it is still in the
   // explainer's colophon - but the support link is not reachable any other way, so it
   // has to stay, and it has to stay big enough to hit with a thumb.
+  // On a phone the secondary chips sit behind the "more" button, so open it first,
+  // as a visitor would.
+  await page.evaluate(() => {
+    const more = document.getElementById('btn-nav-more');
+    if (more && more.offsetParent !== null && more.getAttribute('aria-expanded') !== 'true') {
+      more.click();
+    }
+  });
   const support = await page.evaluate(() => {
     const a = document.getElementById('link-support');
     if (!a) return null;
