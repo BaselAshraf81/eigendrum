@@ -249,16 +249,19 @@ test('overlapping voices can exceed full scale even though a single strike never
   const w = nodeWeights(mesh);
   const norms = modeNorms(mesh, modes, w);
   const taus = decayTimes(freqs, 1.7, 0.5, 130);
-  const CONTACT_RATIO = 2.2;
+  // The hardest mallet the slider can make (radius 0.02, contact ratio 8.8). main.js
+  // takes its one headroom per drum there, so no setting can exceed it.
+  const CONTACT_RATIO = 8.8;
+  const RADIUS = 0.02;
   const TARGET_PEAK = 0.72;
   const OUT_GAIN = 0.85; // main.js: out.gain.value
   const MAX_VOICES = 6;
   const SR = 48000;
 
-  const head = strikeHeadroom(mesh, modes, norms, freqs, w, 0.09, CONTACT_RATIO, 130);
+  const head = strikeHeadroom(mesh, modes, norms, freqs, w, RADIUS, CONTACT_RATIO, 130);
   const gain = TARGET_PEAK / head;
   const amps = audibleAmps(
-    strikeAmplitudes(mesh, modes, 0.22, 0, 0.09, w),
+    strikeAmplitudes(mesh, modes, 0.05, 0, RADIUS, w),
     norms,
     freqs,
     CONTACT_RATIO,
@@ -364,6 +367,21 @@ test('the fast recurrence renders exactly what the direct formula would', () => 
   assert.ok(worst < 2e-5, `recurrence drifted from the direct formula by ${worst}`);
 });
 
+test('the onset ramp changes only the first contact time and leaves every later sample alone', () => {
+  const sampleRate = 16000;
+  const freqs = Float64Array.from([131.3, 209.7, 288.1]);
+  const amps = Float64Array.from([0.42, -0.19, 0.08]);
+  const taus = Float64Array.from([1.1, 0.7, 0.45]);
+  const onsetSeconds = 0.004;
+  const plain = renderStrike({ freqs, amps, taus, sampleRate });
+  const eased = renderStrike({ freqs, amps, taus, sampleRate, onsetSeconds });
+  const ramp = Math.floor(onsetSeconds * sampleRate);
+  for (let n = ramp; n < plain.length; n++) assert.equal(eased[n], plain[n]);
+  for (let n = 1; n < ramp; n++) {
+    assert.ok(Math.abs(eased[n]) < Math.abs(plain[n]), 'the ramp must only attenuate');
+  }
+  assert.equal(eased[0], 0);
+});
 test('modes above the Nyquist frequency are dropped rather than aliased', () => {
   const freqs = Float64Array.from([200, 40000]);
   const amps = Float64Array.from([0.5, 0.5]);

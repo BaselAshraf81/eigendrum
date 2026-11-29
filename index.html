@@ -16,7 +16,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Eigendrum - draw a shape and hear it as a real drum</title>
   <meta name="description"
-    content="Draw any shape and hear it as a drum. Eigendrum solves its real vibration modes with finite elements, so every frequency comes from your outline, not a sample." />
+    content="Draw a drum in any shape and hear it. Every frequency is solved from your drawing with finite elements, never sampled." />
 
   <!-- The canonical host. This repo also deploys to baselashraf81.github.io/eigendrum,
          and the script below bounces browsers off it, but a redirect written in
@@ -44,7 +44,7 @@
   <meta property="og:url" content="https://eigendrum.com/" />
   <meta property="og:title" content="Eigendrum - draw a shape and hear it as a real drum" />
   <meta property="og:description"
-    content="Draw any shape and hear it as a drum. Every frequency is solved from your outline with finite elements, never sampled. Includes the two drums that sound identical but are not the same shape." />
+    content="Draw a drum in any shape and hear it. Every frequency is solved from your drawing with finite elements, never sampled. Includes the two drums that sound identical but are not the same shape." />
   <meta property="og:image" content="https://eigendrum.com/docs/hero.png" />
   <meta property="og:image:width" content="2010" />
   <meta property="og:image:height" content="1410" />
@@ -54,7 +54,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Eigendrum - draw a shape and hear it as a real drum" />
   <meta name="twitter:description"
-    content="Draw any shape and hear it as a drum. Every frequency is solved from your outline with finite elements, never sampled." />
+    content="Draw a drum in any shape and hear it. Every frequency is solved from your drawing with finite elements, never sampled." />
   <meta name="twitter:image" content="https://eigendrum.com/docs/hero.png" />
 
   <!-- Machine-readable summary for crawlers and answer engines. The questions below
@@ -1219,9 +1219,12 @@
         air, not something the maths pins down.
       </p>
       <p>
-        The mallet works the same way. Its width is a slider; its contact time is fixed at a
-        few milliseconds, because no real beater is instant, and one that was would slam every
-        mode equally hard. Both change how much of a mode a strike can reach - neither one can
+        The mallet works the same way. One slider sets both how wide it is and how hard it is.
+        A hard stick touches the head for well under a millisecond (about 0.9 ms at the default
+        130 Hz) and keeps the bright upper modes. A soft beater stays on for several
+        milliseconds (about 14 ms) and leaves mostly the fundamental. The default is about
+        3.5 ms. No real beater is instant, and one that was would slam every mode equally hard.
+        Both change how much of a mode a strike can reach - neither one can
         shift where a mode actually sits. Damping is Rayleigh damping, so loss rises with the square of
         frequency: the high overtones die away first, which is why a drum darkens as it rings.
       </p>

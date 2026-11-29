@@ -226,12 +226,12 @@ async function main() {
   const mixScales = mix.drives.map(scaleOf);
   let argmax = 0;
   for (let i = 1; i < mixScales.length; i++) if (mixScales[i] > mixScales[argmax]) argmax = i;
-  const named = Number(/Loudest here is\s*mode\s*(\d+)/i.exec(mix.readout)?.[1] || 0);
+  const named = Number(/Loudest:\s*mode\s*(\d+)/i.exec(mix.readout)?.[1] || 0);
   console.log(`loudest: readout says mode ${named}, longest rule is mode ${argmax + 1}`);
   if (named !== argmax + 1) {
     problems.push(`readout names mode ${named} loudest but the longest rule is mode ${argmax + 1}`);
   }
-  if (!/Loudest here is\s*mode\s*\d+/i.test(mix.readout)) {
+  if (!/Loudest:\s*mode\s*\d+/i.test(mix.readout)) {
     problems.push('the strike readout did not name the loudest mode');
   }
   await shot(page, 'struck');

@@ -23,7 +23,7 @@ The nodal lines you see on the plate are the places that stay still. They are th
 - Press a row in the mode list to hear that mode alone.
 - Draw your own outline, or pick one of the built-in shapes, including both Kac drums (below).
 - Type an equation instead, in polar `r(t)` or parametric `x(t), y(t)` form. Formulas are read by a small custom parser and never run as JavaScript. The syntax is on the [formulas page](formulas.html).
-- Change the reference pitch, the ring-out and the mallet width.
+- Change the reference pitch, the ring-out and the mallet. The mallet slider sets how wide it is and how hard it is, from a hard stick (about 0.9 ms of contact, bright) to a soft beater (about 14 ms, mostly fundamental) at the default 130 Hz.
 - Share a link, save the strike as a `.wav`, or save the plate as a `.png`.
 - Use the keyboard. Tab to the plate and press Enter or Space to strike. If your system asks for reduced motion, the plate holds still.
 

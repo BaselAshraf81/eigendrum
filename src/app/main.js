@@ -491,35 +491,62 @@ function ensureAudio() {
 const malletRadius = () => Number(els.mallet.value) / 100;
 const brightness = () => Number(els.bright.value) / 100;
 
-// Mallet contact time, expressed as the harmonic number where its rolloff turns
-// over. 2.2 corresponds to roughly 3.5 ms of contact against a 130 Hz
-// fundamental, which is a felt beater rather than a stick. See audibleAmps.
-const CONTACT_RATIO = 2.2;
+// The mallet slider sets two things at once, because a real mallet does: how wide
+// it is (the Gaussian radius, which decides what the strike can reach spatially)
+// and how hard it is (the contact time, which decides which modes it can pump).
+//
+// Hardness is the contact ratio, the harmonic number where audibleAmps' contact
+// rolloff turns over, so contact time T = 1 / (ratio * reference pitch). The
+// default slider position keeps the old fixed 2.2 (about 3.5 ms at 130 Hz). It is
+// interpolated on a log scale, because both hardness and perceived brightness are
+// ratios: 8.8 at the narrow, hard-stick end (about 0.9 ms) and 0.55 at the wide,
+// soft-beater end (about 14 ms). Nothing here moves where a mode sits.
+const MALLET_MIN = 2;
+const MALLET_DEFAULT = 9;
+const MALLET_MAX = 30;
+const CONTACT_HARD = 8.8;
+const CONTACT_DEFAULT = 2.2;
+const CONTACT_SOFT = 0.55;
+
+/** Contact ratio for a slider value: log interpolation through the three anchors. */
+function contactRatio(value = Number(els.mallet.value)) {
+  const v = Math.min(MALLET_MAX, Math.max(MALLET_MIN, value));
+  const [lo, hi, from, to] =
+    v <= MALLET_DEFAULT
+      ? [MALLET_MIN, MALLET_DEFAULT, CONTACT_HARD, CONTACT_DEFAULT]
+      : [MALLET_DEFAULT, MALLET_MAX, CONTACT_DEFAULT, CONTACT_SOFT];
+  const t = (v - lo) / (hi - lo);
+  return Math.exp(Math.log(from) + t * (Math.log(to) - Math.log(from)));
+}
+
 // Where the hardest strike on this drum should land. Well under 1 so the tanh in
 // renderStrike stays a safety net rather than a distortion stage.
 const TARGET_PEAK = 0.72;
 
-/** One loudness scale per (drum, mallet), so relative strike loudness survives. */
+/**
+ * One loudness scale per drum, taken at the hardest mallet the slider can make
+ * (narrowest radius, shortest contact). That setting has the largest total drive,
+ * so no strike on any setting can reach the limiter, and a softer mallet comes
+ * out quieter as well as darker, as a real soft beater does. Scaling each radius
+ * to its own headroom did the opposite: it made a wide mallet louder on the
+ * fundamental and cancelled the cue. Depends only on the drum, so it is
+ * recomputed only when the drum changes.
+ */
 function headroom() {
-  const r = malletRadius();
-  if (!state.headroom || state.headroom.radius !== r) {
-    state.headroom = {
-      radius: r,
-      value: strikeHeadroom(
-        state.drum.mesh,
-        state.drum.modes,
-        state.norms,
-        state.freqs,
-        state.weights,
-        r,
-        CONTACT_RATIO,
-        referenceHz(),
-      ),
-    };
+  if (state.headroom === null || state.headroom === undefined) {
+    state.headroom = strikeHeadroom(
+      state.drum.mesh,
+      state.drum.modes,
+      state.norms,
+      state.freqs,
+      state.weights,
+      MALLET_MIN / 100,
+      CONTACT_HARD,
+      referenceHz(),
+    );
   }
-  return state.headroom.value;
+  return state.headroom;
 }
-
 /** |a_k| normalised to the loudest: how much of the sound each mode actually is. */
 function driveProfile(amps) {
   let peak = 0;
@@ -538,7 +565,7 @@ function driveProfile(amps) {
  * one mode by itself. The second is not something a mallet can do; it exists
  * because you cannot understand a mixture without first hearing its ingredients.
  */
-function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, vel = 1 }) {
+function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, vel = 1, ratio = CONTACT_DEFAULT }) {
   const { drum, freqs } = state;
 
   // Reference amplitude for the colour bands: peak displacement near the moment
@@ -582,7 +609,14 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, vel = 1 }) {
   const ctx = ensureAudio();
   if (!ctx) return;
 
-  const samples = renderStrike({ freqs, amps, taus, sampleRate: ctx.sampleRate, gain: gain * vel });
+  const samples = renderStrike({
+    freqs,
+    amps,
+    taus,
+    sampleRate: ctx.sampleRate,
+    gain: gain * vel,
+    onsetSeconds: 1 / (ratio * referenceHz()),
+  });
   state.lastWav = { samples, sampleRate: ctx.sampleRate };
 
   const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
@@ -595,16 +629,23 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, vel = 1 }) {
   src.connect(out).connect(masterBus);
 
   // Overlapping strikes are natural - a real drum does not mute itself when you
-  // hit it again - but the pile-up has to be bounded.
+  // hit it again - but the pile-up has to be bounded. A voice is kept with its
+  // gain node so the oldest can be faded out instead of cut: stopping a loud
+  // voice mid-cycle is a step in the waveform, which is an audible click.
+  const voice = { src, out };
   src.addEventListener('ended', () => {
-    const i = state.voices.indexOf(src);
+    const i = state.voices.indexOf(voice);
     if (i >= 0) state.voices.splice(i, 1);
   });
-  state.voices.push(src);
+  state.voices.push(voice);
   while (state.voices.length > MAX_VOICES) {
     const oldest = state.voices.shift();
+    const now = ctx.currentTime;
     try {
-      oldest.stop();
+      oldest.out.gain.cancelScheduledValues(now);
+      oldest.out.gain.setValueAtTime(oldest.out.gain.value, now);
+      oldest.out.gain.setTargetAtTime(0, now, 0.003);
+      oldest.src.stop(now + 0.03);
     } catch {
       /* already finished */
     }
@@ -623,7 +664,9 @@ function setBend(factor, smoothing) {
   state.bend = factor;
   state.bendSmooth = smoothing;
   if (!audioCtx) return;
-  for (const src of state.voices) src.playbackRate.setTargetAtTime(factor, audioCtx.currentTime, smoothing);
+  for (const voice of state.voices) {
+    voice.src.playbackRate.setTargetAtTime(factor, audioCtx.currentTime, smoothing);
+  }
 }
 
 /** A mallet lands at (x, y). Every mode responds, in proportion to how much it
@@ -647,7 +690,7 @@ function strike(x, y, vel = 1) {
     malletRadius(),
     state.weights,
   );
-  const amps = audibleAmps(projected, state.norms, state.freqs, CONTACT_RATIO, referenceHz());
+  const amps = audibleAmps(projected, state.norms, state.freqs, contactRatio(), referenceHz());
   ring({
     amps,
     taus: decayTimes(state.freqs, 1.7, brightness(), referenceHz()),
@@ -658,6 +701,7 @@ function strike(x, y, vel = 1) {
     // vel scales only the one per-drum gain, never the modal amplitudes, so nodal
     // zeros stay exact and a soft hit is the same timbre, quieter.
     vel,
+    ratio: contactRatio(),
   });
   // Say what is actually on screen. Leaving the readout on "Mode 8" while sixteen
   // modes ring together would be the interface lying about the physics.

@@ -70,8 +70,10 @@ interface rather than hiding it.
 - **Not fixed by the outline, so exposed as controls.** Absolute pitch, which is size
   and tension. How fast each overtone fades, which is material and air. Outlines are
   normalised to unit area before solving, so what you hear is shape and not size.
-- **Modelled, and neither of the above.** The mallet: its width is a control and its
-  contact time is fixed. Both change how much of each mode a strike reaches; neither
+- **Modelled, and neither of the above.** The mallet: one slider sets both its width and its
+  hardness: a hard stick touches the head for well under a millisecond (about 0.9 ms at 130 Hz)
+  and keeps the bright modes, a soft beater for several (about 14 ms) and leaves mostly the
+  fundamental. Both change how much of each mode a strike reaches; neither
   can move a mode's frequency.
 
 Damping is Rayleigh damping, `C = αM + βK`, which in modal coordinates reads

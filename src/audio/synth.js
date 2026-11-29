@@ -185,7 +185,10 @@ export function modeNorms(mesh, modes, weights = null) {
  *     the recipe for a gong, not a drum.
  *  3. The mallet's contact time. No beater is an impulse: a force pulse lasting
  *     T cannot pump a mode whose period is much shorter than T. Modelled as a
- *     one-pole rolloff with its corner at `contactRatio` times `refHz`.
+ *     one-pole rolloff with its corner at `contactRatio` times `refHz`, so
+ *     T is about 1 / (contactRatio * refHz). The mallet slider sets this ratio:
+ *     a hard stick is a high ratio and keeps the upper modes, a soft beater a
+ *     low one that leaves mostly the fundamental.
  *
  * `refHz` is the reference pitch (the slider), NOT this drum's own fundamental.
  * One mallet has one contact time, so the corner must not move when the outline
@@ -307,6 +310,9 @@ export function decayTimes(freqs, baseSeconds = 1.7, brightness = 0.5, refHz = 0
  * a fixed gain of 3.2 drove sixteen modes to a pre-limiter peak of about 11, and
  * two thirds of the first 300 ms of every strike came out of the limiter hard
  * clipped. See `strikeHeadroom`.
+ *
+ * `onsetSeconds` is the mallet contact time, 1 / (contactRatio * refHz). 0 keeps
+ * the ideal impulse.
  */
 export function renderStrike({
   freqs,
@@ -315,6 +321,7 @@ export function renderStrike({
   sampleRate = 48000,
   duration = null,
   gain = 1,
+  onsetSeconds = 0,
 }) {
   const longest = taus.length ? Math.max(...taus) : 0.3;
   const seconds = Math.min(4.5, Math.max(0.25, duration ?? longest * 2.9));
@@ -356,6 +363,16 @@ export function renderStrike({
       env *= decay;
     }
   }
+
+  // Ease the strike in over the mallet's contact time. The model above is an ideal
+  // impulse: velocity jumps from zero to its full value in one sample, which is a
+  // slope kink in the waveform that reads as a click against voices already
+  // ringing. A real mallet needs T = 1 / (contactRatio * refHz) to deliver its
+  // force, so the first T seconds are scaled by a raised cosine. The ramp only
+  // multiplies the sum, so every sample after it is unchanged, and modal
+  // amplitudes, phases, frequencies and nodal zeros are untouched.
+  const ramp = Math.min(length, Math.floor(onsetSeconds * sampleRate));
+  for (let n = 0; n < ramp; n++) out[n] *= 0.5 * (1 - Math.cos((Math.PI * n) / ramp));
 
   // Soft limiter rather than peak normalisation: a strike near the rim really is
   // quieter than one in the middle, and flattening that would throw away
