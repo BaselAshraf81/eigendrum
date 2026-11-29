@@ -11,6 +11,7 @@ const PAGES = [
   ['hearing-the-shape-of-a-drum.html', 'https://eigendrum.com/hearing-the-shape-of-a-drum'],
   ['formulas.html', 'https://eigendrum.com/formulas'],
   ['privacy.html', 'https://eigendrum.com/privacy'],
+  ['erae.html', 'https://eigendrum.com/erae'],
 ];
 
 const problems = [];

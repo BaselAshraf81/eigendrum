@@ -14,10 +14,12 @@
     "no-dependencies"
   ],
   "scripts": {
-    "test": "node tools/check-pages.mjs && node --test \"tests/**/*.test.mjs\"",
+    "test": "node tools/check-pages.mjs && node tools/erae-page/build.mjs --check && node --test \"tests/**/*.test.mjs\"",
     "check-pages": "node tools/check-pages.mjs",
     "serve": "node tools/serve.mjs",
     "dev": "node tools/serve.mjs",
+    "erae": "node tools/erae-sim/start.mjs",
+    "erae-page": "node tools/erae-page/build.mjs",
     "bench": "node tools/bench.mjs",
     "isospectral": "node tools/isospectral.mjs",
     "smoke": "node tools/smoke.mjs",

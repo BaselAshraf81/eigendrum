@@ -6,7 +6,7 @@
  */
 
 import http from 'node:http';
-import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -44,6 +44,9 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   let pathname = decodeURIComponent(url.pathname);
   if (pathname.endsWith('/')) pathname += 'index.html';
+  // Clean URLs, as the static host serves them: /erae is erae.html, /privacy is
+  // privacy.html. Only when no file has that exact name, so LICENSE still loads.
+  else if (!extname(pathname) && !existsSync(join(ROOT, normalize(pathname))) && existsSync(join(ROOT, normalize(pathname + '.html')))) pathname += '.html';
 
   // Contain everything under ROOT.
   const target = join(ROOT, normalize(pathname).replace(/^([/\\])+/, ''));

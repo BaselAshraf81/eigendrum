@@ -228,6 +228,8 @@ const state = {
   fieldBuf: null,
   cursor: { x: 0, y: 0 },
   drawMode: false,
+  // A finger tracing an outline on the Erae. Shares state.stroke with the mouse mode.
+  eraeDraw: false,
   drawing: false,
   stroke: [],
   // The equation the current drum came from, when it came from one. Kept so the
@@ -239,6 +241,11 @@ const state = {
   lastWav: null,
   requestId: 0,
   voices: [],
+  // Pitch bend from the Erae tension strip: the target factor, the one the
+  // animation has reached, and how fast it gets there (seconds).
+  bend: 1,
+  shownBend: 1,
+  bendSmooth: 0.05,
   // The other half of the isospectral pair, solved in the background so the comb
   // can draw its spectrum against this one and the match can be measured rather
   // than asserted.
@@ -365,6 +372,7 @@ function onSolved(msg) {
 
   recomputeFrequencies();
   board.setDrum(state.drum);
+  erae.drumChanged();
   renderSpectrum(els.spectrum, Array.from(state.freqs), state.selectedMode, selectMode);
   els.modesCount.textContent = `${state.freqs.length} computed`;
   refreshComb();
@@ -553,7 +561,7 @@ function driveProfile(amps) {
  * one mode by itself. The second is not something a mallet can do; it exists
  * because you cannot understand a mixture without first hearing its ingredients.
  */
-function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, ratio = CONTACT_DEFAULT }) {
+function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, vel = 1, ratio = CONTACT_DEFAULT }) {
   const { drum, freqs } = state;
 
   // Reference amplitude for the colour bands: peak displacement near the moment
@@ -583,7 +591,8 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, ratio = CONTACT_DEFAUL
     // out of the render loop on a negative arc radius. Letting the frame supply
     // its own clock makes elapsed >= 0 by construction.
     t0: null,
-    refAmp: peak > 1e-9 ? peak : 1,
+    // A soft hit moves the membrane less, so the colour scale follows vel.
+    refAmp: (peak > 1e-9 ? peak : 1) / vel,
     maxTau: Math.max(...taus),
   };
   state.view = 'struck';
@@ -601,7 +610,7 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, ratio = CONTACT_DEFAUL
     amps,
     taus,
     sampleRate: ctx.sampleRate,
-    gain,
+    gain: gain * vel,
     onsetSeconds: 1 / (ratio * referenceHz()),
   });
   state.lastWav = { samples, sampleRate: ctx.sampleRate };
@@ -610,6 +619,7 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, ratio = CONTACT_DEFAUL
   buffer.copyToChannel(samples, 0);
   const src = ctx.createBufferSource();
   src.buffer = buffer;
+  src.playbackRate.value = state.bend;
   const out = ctx.createGain();
   out.gain.value = 0.85;
   src.connect(out).connect(masterBus);
@@ -635,12 +645,29 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, ratio = CONTACT_DEFAUL
     } catch {
       /* already finished */
     }
-  }  src.start();
+  }
+  src.start();
+}
+
+/**
+ * Retunes everything ringing, and every strike started while the bend holds, by
+ * one factor. playbackRate scales every frequency by the same factor, which is
+ * what a uniform change of tension does, and it also shortens the ring by that
+ * factor. So this approximates a tension change; it is not a new solve. The
+ * animation's clock runs at the same rate (drawFrame) so the field matches.
+ */
+function setBend(factor, smoothing) {
+  state.bend = factor;
+  state.bendSmooth = smoothing;
+  if (!audioCtx) return;
+  for (const voice of state.voices) {
+    voice.src.playbackRate.setTargetAtTime(factor, audioCtx.currentTime, smoothing);
+  }
 }
 
 /** A mallet lands at (x, y). Every mode responds, in proportion to how much it
  *  moves at that point - which is why where you hit changes the timbre. */
-function strike(x, y) {
+function strike(x, y, vel = 1) {
   const { drum } = state;
   if (!drum) return;
   // iOS Safari only unlocks an AudioContext when resume() is called synchronously,
@@ -667,6 +694,9 @@ function strike(x, y) {
     x,
     y,
     gain: TARGET_PEAK / headroom(),
+    // vel scales only the one per-drum gain, never the modal amplitudes, so nodal
+    // zeros stay exact and a soft hit is the same timbre, quieter.
+    vel,
     ratio: contactRatio(),
   });
   // Say what is actually on screen. Leaving the readout on "Mode 8" while sixteen
@@ -707,6 +737,7 @@ function playModeAlone(i) {
 function frame(now) {
   try {
     drawFrame(now);
+    erae.send(now);
   } catch (err) {
     // Report once rather than every 16 ms, then carry on.
     if (!frame.warned) {
@@ -717,11 +748,139 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+/* Erae 2 support lives on its own page, erae.html, which tools/erae-page.mjs builds
+ * from index.html and marks with data-page="erae". Only that page imports
+ * src/app/erae/, so the home page never requests a byte of it. Until the import
+ * resolves, and for good on the home page, the frame loop talks to this stand-in. */
+let erae = { send() {}, cancelDraw() {}, drumChanged() {} };
+if (document.body.dataset.page === 'erae') {
+  import('./erae/index.js')
+    .then(({ setupErae }) => {
+      erae = startErae(setupErae);
+    })
+    .catch((err) => console.error('erae support failed to load', err));
+}
+
+function startErae(setupErae) {
+  return setupErae({
+    state,
+    els: {
+      button: el('btn-erae'),
+      label: el('erae-label'),
+      status: el('erae-status'),
+      line: el('erae-line'),
+      lineText: el('erae-line-text'),
+      press: el('erae-press'),
+      banner: els.statusBanner,
+      calibrate: el('erae-calibrate'),
+      calibrateReset: el('erae-calibrate-reset'),
+      pressure: el('erae-pressure-text'),
+      simLink: el('erae-sim-link'),
+    },
+    strike,
+    containsPoint: (x, y) => board.containsShapePoint(x, y),
+    ensureAudio,
+    sliders: { pitch: els.pitch, bright: els.bright, mallet: els.mallet },
+    presetIds: PRESETS.map((p) => p.id),
+    selectPreset: choosePreset,
+    selectShape: chooseShape,
+    isSolving: () => !els.solving.hidden,
+    setBend,
+    advance: advanceHidden,
+    drawing: {
+      enter() {
+        if (state.drawMode) setDrawMode(false);
+        state.eraeDraw = true;
+        state.stroke = [];
+        clearNotice();
+        showPrompt();
+      },
+      leave() {
+        state.eraeDraw = false;
+        state.stroke = [];
+        showPrompt();
+      },
+      preview(points) {
+        state.stroke = points;
+      },
+      // The same conversion and solve as finishStroke below, for a stroke that came from the Erae.
+      submit(points) {
+        // A finger on the Erae wobbles more than a mouse, so small kinks are simplified away
+        // before the self-crossing check rather than refused by it.
+        const result = strokeToPolygon(points, { tolerance: 0.02 });
+        if (!result.ok) {
+          showNotice(result.error);
+          return result;
+        }
+        solve({ kind: 'custom', polygon: result.polygon });
+        return result;
+      },
+    },
+  });
+}
+
+/**
+ * Steps the strike clock and fills state.fieldBuf for this moment. Both the frame
+ * loop and the hidden-page Erae tick call it, with timestamps from one time base
+ * (rAF timestamps and performance.now() share it), so dt is the time since
+ * whichever of them ran last and the clock never advances twice for one moment.
+ */
+function advanceField(now) {
+  const { drum } = state;
+  let refAmp = 1;
+  let ringing = false;
+  let age = 0;
+
+  if (state.view === 'struck' && state.strike) {
+    // The first frame to see this strike owns its zero. Math.max is belt and
+    // braces: one clock, but never let a skew of any origin run time backwards
+    // into exp(-t/tau).
+    // Time is accumulated rather than read off t0 so a pitch bend can speed
+    // the clock up exactly as it speeds the sound up. shownBend eases toward
+    // the target with the same time constant as the audio ramp.
+    if (state.strike.t0 === null) {
+      state.strike.t0 = now;
+      state.strike.last = now;
+      state.strike.played = 0;
+    }
+    const dt = Math.max(0, (now - state.strike.last) / 1000);
+    state.strike.last = now;
+    state.shownBend += (state.bend - state.shownBend) * (1 - Math.exp(-dt / state.bendSmooth));
+    state.strike.played += dt * state.shownBend;
+    const elapsed = state.strike.played;
+    age = elapsed;
+    // Under prefers-reduced-motion, hold the peak displacement instead of
+    // animating the ring-out. The information survives; the movement does not.
+    const t = reducedMotion ? Math.min(elapsed, 1 / (4 * state.freqs[0])) : elapsed;
+    fieldAtTime(drum.modes, state.strike.amps, state.freqs, state.strike.taus, t, state.fieldBuf);
+    refAmp = state.strike.refAmp;
+    ringing = true;
+  } else {
+    // At rest. Nothing is vibrating, so nothing may move or change colour: the
+    // resting view is the selected mode as a still figure.
+    state.fieldBuf.set(drum.modes[state.selectedMode] || drum.modes[0]);
+  }
+  return { refAmp, ringing, age };
+}
+
+/** A hidden page has no canvas to draw, but the Erae still needs the field. */
+function advanceHidden(now) {
+  if (state.drawMode || !state.drum) return;
+  const { ringing } = advanceField(now);
+  if (ringing && state.strike.played > state.strike.maxTau * 3.2) endRing();
+}
+
+/** The ring-out is over: back to the resting view of the selected mode. */
+function endRing() {
+  state.view = 'mode';
+  restoreModeView();
+  showPrompt();
+}
 function drawFrame(now) {
   board.resize();
   board.clear();
 
-  if (state.drawMode) {
+  if (state.drawMode || state.eraeDraw) {
     // The plate is now a blank sheet, not the previous drum: draw a guide
     // showing where a stroke actually lands, so it's clear where to draw.
     board.drawDrawGuide();
@@ -730,36 +889,9 @@ function drawFrame(now) {
   }
 
   if (state.drum) {
-    const { drum } = state;
-    let refAmp = 1;
-    let ringing = false;
-    let age = 0;
-
-    if (state.view === 'struck' && state.strike) {
-      // The first frame to see this strike owns its zero. Math.max is belt and
-      // braces: one clock, but never let a skew of any origin run time backwards
-      // into exp(-t/tau).
-      if (state.strike.t0 === null) state.strike.t0 = now;
-      const elapsed = Math.max(0, (now - state.strike.t0) / 1000);
-      age = elapsed;
-      // Under prefers-reduced-motion, hold the peak displacement instead of
-      // animating the ring-out. The information survives; the movement does not.
-      const t = reducedMotion ? Math.min(elapsed, 1 / (4 * state.freqs[0])) : elapsed;
-      fieldAtTime(drum.modes, state.strike.amps, state.freqs, state.strike.taus, t, state.fieldBuf);
-      refAmp = state.strike.refAmp;
-      ringing = true;
-      if (!els.mesh.checked) board.drawField(state.fieldBuf, refAmp);
-      if (elapsed > state.strike.maxTau * 3.2) {
-        state.view = 'mode';
-        restoreModeView();
-        showPrompt();
-      }
-    } else {
-      // At rest. Nothing is vibrating, so nothing may move or change colour: the
-      // resting view is the selected mode as a still figure.
-      state.fieldBuf.set(drum.modes[state.selectedMode] || drum.modes[0]);
-      if (!els.mesh.checked) board.drawField(state.fieldBuf, 1);
-    }
+    const { refAmp, ringing, age } = advanceField(now);
+    if (!els.mesh.checked) board.drawField(state.fieldBuf, refAmp);
+    if (ringing && state.strike.played > state.strike.maxTau * 3.2) endRing();
 
     if (els.mesh.checked) {
       // The red/blue displacement field and the mesh compete for attention, and
@@ -974,7 +1106,7 @@ function clearNotice() {
 
 function showPrompt() {
   els.prompt.hidden = false;
-  els.prompt.textContent = state.drawMode ? 'drag to trace' : 'tap the drum';
+  els.prompt.textContent = state.eraeDraw ? 'draw on the erae' : state.drawMode ? 'drag to trace' : 'tap the drum';
 }
 
 // ------------------------------------------------------------------- presets
@@ -1031,16 +1163,26 @@ function buildPresetChips() {
     const label = document.createElement('span');
     label.textContent = preset.name.toLowerCase();
     chip.append(formGlyph(preset.polygon), label);
-    chip.addEventListener('click', () => {
-      setFormulaMode(false);
-      setDrawMode(false);
-      solve({ kind: 'preset', id: preset.id });
-    });
+    chip.addEventListener('click', () => choosePreset(preset.id));
     // Draw and equation lead the row (markup order); the break element after them
     // forces a line, and every preset is inserted before it so the gallery reads
     // as the alternative rather than the default.
     els.presets.insertBefore(chip, els.formsBreak);
   }
+}
+
+/** What a preset button does, on screen or on the Erae. */
+function choosePreset(id) {
+  setFormulaMode(false);
+  setDrawMode(false);
+  solve({ kind: 'preset', id });
+}
+
+/** An Erae pad for a shape that is not a preset: a formula or an outline, solved like any other. */
+function chooseShape(source) {
+  setFormulaMode(false);
+  setDrawMode(false);
+  solve(source);
 }
 
 function updatePresetChips() {
@@ -1162,6 +1304,7 @@ function buildFormulaExamples() {
 }
 
 function setDrawMode(on) {
+  if (on) erae.cancelDraw();
   if (on && !els.formula.hidden) setFormulaMode(false);
   state.drawMode = on;
   state.stroke = [];
@@ -1189,6 +1332,7 @@ function setDrawMode(on) {
 
 els.board.addEventListener('pointerdown', (e) => {
   els.board.focus();
+  if (state.eraeDraw) return;
   if (state.drawMode) {
     state.drawing = true;
     state.stroke = [board.fromClientDraw(e.clientX, e.clientY)];
