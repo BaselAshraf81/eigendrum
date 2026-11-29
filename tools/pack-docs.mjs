@@ -49,6 +49,7 @@ const FILES = [
   { from: join(root, '.kiro/steering/00-project.md'), into: 'steering/00-project.md' },
   { from: join(root, '.kiro/steering/10-codebase-map.md'), into: 'steering/10-codebase-map.md' },
   { from: join(root, '.kiro/steering/20-memory.md'), into: 'steering/20-memory.md' },
+  { from: join(root, '.kiro/steering/30-roadmap.md'), into: 'steering/30-roadmap.md' },
   // Optional because the game does not exist on the `master` branch, and this script
   // has to work from either. A missing file is reported, never silently dropped.
   { from: join(root, 'poki-ready-copy/GAME.md'), into: 'game/GAME.md', optional: true },
