@@ -16,7 +16,8 @@ import { layout, contains } from './layout.js';
 import { paintControls } from './controls.js';
 import { PenSession, paintPen } from './pen.js';
 import { LedStream } from './leds.js';
-import { MARGIN, PressTracker, bendFraction, outlineDistance } from './press.js';
+import { MARGIN, PressTracker, outlineDistance } from './press.js';
+import { Calibration, DEFAULT_PRESSURE, forgetPressure, loadPressure, normalisePressure, paintCalibration, savePressure } from './calibrate.js';
 import { CUE_MS, paintMalletCue } from './cue.js';
 import { EXTRA_SHAPES } from './shapes.js';
 import { freqToNote } from '../../audio/notes.js';
@@ -24,7 +25,7 @@ import { startBackground, stopBackground } from './background.js';
 
 // A page whose frame loop has been silent this long is hidden, minimised or covered, whatever document.hidden says.
 const FRAME_STALE_MS = 120;
-// Even a feather touch should be heard, so pressure scales loudness from this floor up to full.
+// Even a feather touch should be heard, so calibrated pressure scales loudness from this floor up to full.
 const PRESSURE_FLOOR = 0.2;
 const PRESSURE_SLOPE = 1 - PRESSURE_FLOOR;
 // The top of the tension strip bends up this many semitones, about what pushing on a frame drum's head gives.
@@ -67,9 +68,10 @@ function loadSimShim() {
 
 /**
  * state: main's app state (read only here). els: { button, label, status, line,
- * lineText, press, banner }: the connect button, its label, the status text, the
- * slim line shown while connected, its text, the off-drum press toggle, and the
- * page's top banner, hidden while an Erae is in use.
+ * lineText, press, banner, calibrate, calibrateReset, pressure }: the connect
+ * button, its label, the status text, the slim line shown while connected, its
+ * text, the off-drum press toggle, the page's top banner, hidden while an Erae is
+ * in use, the calibrate and reset buttons, and the text naming the pressure range.
  * strike(x, y, vel) is the mouse strike path, containsPoint tells whether a drum
  * coordinate lies inside the outline, ensureAudio unlocks sound on a click.
  * sliders: { pitch, bright, mallet } range inputs. presetIds lists the presets in
@@ -107,6 +109,11 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   let penImage = null;
   // Whether the status text is showing the crossing warning.
   let crossingShown = false;
+  // The pressure range every reading is mapped through, and the calibration under way, if any.
+  let pressure = loadPressure() ?? DEFAULT_PRESSURE;
+  let calibration = null;
+  let calibrationText = '';
+  let calibrationImage = null;
   let presetGuardUntil = 0;
   let lastTouch = -Infinity;
   let topGuardUntil = 0;
@@ -139,7 +146,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
    * every frame, because the press is smoothed over time.
    */
   function applyBend(now) {
-    const pressed = press.active ? bendFraction(press.value(now)) : 0;
+    const pressed = press.active ? normalisePressure(press.value(now), pressure) : 0;
     if (tension < 0 && !press.active) {
       if (!bent) return;
       bent = false;
@@ -219,7 +226,13 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   }
 
   function onFinger(f) {
-    if (f.zone !== ZONE || !link.zone) return;
+    if (!link.zone) return;
+    // A Release can arrive under another zone id, and a calibration must not keep a lifted finger.
+    if (calibration && (f.zone === ZONE || f.action === ACTION_RELEASE)) {
+      calibration.touch(f);
+      return;
+    }
+    if (f.zone !== ZONE) return;
     const now = performance.now();
     if (now - lastTouch > IDLE_MS) topGuardUntil = now + TOP_GUARD_MS;
     lastTouch = now;
@@ -286,7 +299,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     if (state.drawMode || !state.drum || !raster.ready) return null;
     const p = raster.toDrum(f.x, f.y);
     if (containsPoint(p.x, p.y)) {
-      strike(p.x, p.y, Math.min(1, PRESSURE_FLOOR + PRESSURE_SLOPE * f.z));
+      strike(p.x, p.y, PRESSURE_FLOOR + PRESSURE_SLOPE * normalisePressure(f.z, pressure));
       return { kind: 'drum', rect };
     }
     const away = outlineDistance(state.drum.mesh.polygon, p.x, p.y) * raster.fit.scale;
@@ -337,6 +350,51 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     applyBend(performance.now());
   });
 
+  function showPressure() {
+    els.pressure.textContent = `pressure light ${pressure.light.toFixed(2)}, hard ${pressure.hard.toFixed(2)}`;
+  }
+  function stopCalibration(text) {
+    calibration = null;
+    calibrationText = '';
+    els.calibrate.textContent = 'calibrate pressure';
+    els.status.textContent = text;
+  }
+  /** Two timed presses. Until both are done every touch goes to the calibration and does nothing else. */
+  function startCalibration() {
+    releaseAll();
+    calibration = new Calibration();
+    els.calibrate.textContent = 'cancel calibration';
+    showCalibration(performance.now());
+  }
+  function showCalibration(now) {
+    const left = calibration.remaining(now);
+    const text = left === null ? calibration.prompt : `${calibration.prompt}, ${left} s`;
+    if (text === calibrationText) return;
+    calibrationText = text;
+    els.status.textContent = text;
+  }
+  function finishCalibration(result) {
+    if (result.error) {
+      stopCalibration(result.error);
+      return;
+    }
+    pressure = result.pressure;
+    savePressure(pressure);
+    showPressure();
+    stopCalibration('pressure calibrated');
+  }
+  els.calibrate.addEventListener('click', () => {
+    if (calibration) stopCalibration('calibration cancelled');
+    else if (link.connected) startCalibration();
+  });
+  els.calibrateReset.addEventListener('click', () => {
+    forgetPressure();
+    pressure = DEFAULT_PRESSURE;
+    showPressure();
+    if (calibration) stopCalibration('pressure reset to the default');
+    else els.status.textContent = 'pressure reset to the default';
+  });
+  showPressure();
   function showLine(on) {
     els.line.hidden = !on;
     // The banner is about the website, not the instrument; once an Erae is in use it stays out of the way.
@@ -348,6 +406,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       // While connected the slim line says it, so the status text is kept for news.
       lastStatus = link.connected ? '' : text;
       if (pen && !link.connected) leavePen();
+      if (calibration && !link.connected) stopCalibration('');
       els.status.textContent = lastStatus;
       els.label.textContent = link.connected ? 'disconnect erae' : 'connect erae';
       showLine(link.connected);
@@ -421,7 +480,15 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     applyBend(now);
     let rgb;
     let plan;
-    if (pen) {
+    const result = calibration ? calibration.tick(now) : null;
+    if (result) finishCalibration(result);
+    if (calibration) {
+      showCalibration(now);
+      if (!calibrationImage || calibrationImage.length !== width * height * 3) calibrationImage = new Uint8Array(width * height * 3);
+      rgb = calibrationImage;
+      paintCalibration(rgb, width, height, calibration);
+      plan = { key: 'calibrate', regions: [{ name: 'zone', rect: { x: 0, y: 0, w: width, h: height }, paced: true }] };
+    } else if (pen) {
       pen.expire(now);
       // The red border is timed from the first frame that shows it, like the strike clock in main.js.
       if (refusedUntil === 0) refusedUntil = now + REFUSED_MS;

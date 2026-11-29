@@ -1403,6 +1403,12 @@ input[type='range']::-moz-range-thumb {
   margin: 0;
   accent-color: currentColor;
 }
+.erae-pressure {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
 
 /* ------------------------------------------------------------------ about */
 

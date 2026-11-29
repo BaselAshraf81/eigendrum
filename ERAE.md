@@ -29,6 +29,7 @@ This branch draws the live drum on the Erae's 42 x 24 LEDs. Nodal lines and colo
 - Tension strip: hold a finger on it and slide up to raise the pitch of everything ringing, up to 4 semitones. Let go and it springs back.
 
 - Off-drum press: press anywhere on the drum area outside the outline, more than one LED clear of it, and the pressure bends the pitch the same way, up to the same 4 semitones. With the strip and a press both held, the bigger bend wins. Touches within one LED of the outline do nothing, so a strike that just misses the rim stays silent. The checkbox on the page turns this off.
+- Pressure: the Erae's pressure reading is mapped onto the range between a light and a hard press, for strike loudness and the off-drum bend alike. Calibrate it with `calibrate pressure` on the page on first use, or after changing to a different skin: press lightly and hold for 3 seconds, then hard for 3 seconds. Touches during calibration do nothing else, the result is kept only in this browser, and `reset` goes back to the default range.
 
 Both bends speed the sound up rather than solving a new drum, so the ring also gets a little shorter. Pressing inside the drum to change its tension or damping where you press needs a new model and is not built.
 

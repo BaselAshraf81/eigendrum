@@ -3,17 +3,13 @@
  *
  * A finger that first lands on the drum region but clear of the outline holds
  * the head taut the way a hand on the frame would, and its pressure sets how
- * far. Raw pressure from the sensor is noisy, so it is smoothed before it
- * reaches the audio.
+ * far, as a fraction of the calibrated range (calibrate.js). Raw pressure from
+ * the sensor is noisy, so it is smoothed before it reaches the audio.
  */
 
 // How far outside the outline a touch has to be before it counts, in LEDs. A strike that
 // just misses the rim should do nothing, not bend the pitch.
 export const MARGIN = 1;
-// Pressure from here is the bottom of the bend and from here the top. Light contact
-// and the very hardest press are both left unused.
-const Z_LOW = 0.1;
-const Z_HIGH = 0.9;
 // Smoothing time constant, seconds.
 const TAU = 0.06;
 
@@ -32,8 +28,6 @@ export function outlineDistance(polygon, x, y) {
   return best;
 }
 
-/** Pressure 0 to 1 as a fraction of the bend range: 0 at Z_LOW and below, 1 at Z_HIGH and above. */
-export const bendFraction = (z) => Math.min(1, Math.max(0, (z - Z_LOW) / (Z_HIGH - Z_LOW)));
 
 export class PressTracker {
   constructor() {
