@@ -337,6 +337,8 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       if (link.connected) startBackground(hiddenFrame);
       else stopBackground();
     },
+    // The device forgot what it showed, so the next frame sends the whole zone.
+    onRejoin: () => leds.reset(),
     onFinger,
   });
 

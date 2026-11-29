@@ -27,9 +27,10 @@ function pick(ports) {
 }
 
 export class EraeLink {
-  constructor({ onFinger, onStatus }) {
+  constructor({ onFinger, onStatus, onRejoin }) {
     this.onFinger = onFinger;
     this.onStatus = onStatus;
+    this.onRejoin = onRejoin;
     this.input = null;
     this.output = null;
     this.zone = null; // { width, height } once connected
@@ -67,10 +68,13 @@ export class EraeLink {
       else if (m.kind === 'finger' && m.checksumOk && this.zone) this.onFinger(m);
     };
     this.onState = (e) => {
-      if (e.port && (e.port === this.input || e.port === this.output) && e.port.state === 'disconnected') {
+      if (!e.port || (e.port !== this.input && e.port !== this.output)) return;
+      if (e.port.state === 'disconnected') {
         this.teardown();
         this.onStatus('erae disconnected');
+        return;
       }
+      if (e.port === this.input && this.zone) this.rejoin();
     };
     access.addEventListener('statechange', this.onState);
     try {
@@ -98,6 +102,20 @@ export class EraeLink {
     this.zone = { width: m.width, height: m.height };
     this.onStatus(`erae connected, ${m.width} x ${m.height}`);
     return true;
+  }
+  /**
+   * The input announced itself again while we were connected: a device that came
+   * back, or a simulator window that just opened. It has forgotten our tag and
+   * our picture, so API mode is enabled again and the LEDs are sent in full.
+   */
+  rejoin() {
+    try {
+      this.output.send(apiEnable(TAG));
+      this.output.send(zoneBoundaryRequest(ZONE));
+    } catch {
+      return;
+    }
+    this.onRejoin?.();
   }
   /** Draws rgb (w * h * 3 bytes) with its bottom left LED at (x, y). */
   send(x, y, w, h, rgb) {

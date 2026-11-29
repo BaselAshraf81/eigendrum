@@ -408,3 +408,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseAll();
 });
 status();
+// A freshly opened simulator has no reply tag and sends no fingers until the host
+// enables the API again. The hello asks a connected host to do that.
+chan.postMessage({ to: 'host', hello: true });

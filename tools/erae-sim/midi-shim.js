@@ -38,6 +38,15 @@
 
   chan.onmessage = function (e) {
     if (!e.data || e.data.to !== 'host') return;
+    // A simulator page that just loaded knows no host yet. A real device that comes
+    // back fires statechange on the MIDIAccess, so the hello is turned into the same.
+    if (e.data.hello) {
+      var change = new Event('statechange');
+      change.port = input;
+      if (typeof access.onstatechange === 'function') access.onstatechange(change);
+      access.dispatchEvent(change);
+      return;
+    }
     var ev = new Event('midimessage');
     ev.data = new Uint8Array(e.data.bytes);
     input.dispatchEvent(ev);
