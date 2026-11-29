@@ -15,6 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
 
 const problems = [];
+const warnings = [];
 const browser = await puppeteer.launch({
   headless: true,
   args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio', '--no-sandbox'],
@@ -28,7 +29,21 @@ for (const [name, width, height] of [
   await page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   page.on('pageerror', (e) => problems.push(`${name} pageerror: ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`${name} console.error: ${m.text()}`);
+    // Resource load failures are classified by URL below, not by console text.
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) {
+      problems.push(`${name} console.error: ${m.text()}`);
+    }
+  });
+  const ownOrigin = new URL(BASE).origin;
+  const requestProblem = (url, what) => {
+    let origin = '';
+    try { origin = new URL(url).origin; } catch {}
+    if (origin === ownOrigin) problems.push(`${name} ${what}: ${url}`);
+    else warnings.push(`${name} third-party ${what}: ${url}`);
+  };
+  page.on('requestfailed', (r) => requestProblem(r.url(), `requestfailed (${r.failure()?.errorText})`));
+  page.on('response', (r) => {
+    if (r.status() >= 400) requestProblem(r.url(), `HTTP ${r.status()}`);
   });
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -106,6 +121,7 @@ for (const [name, width, height] of [
 
 await browser.close();
 
+for (const w of warnings) console.log('warning: ' + w);
 if (problems.length) {
   console.log('\nFAILED:');
   for (const p of problems) console.log('  - ' + p);

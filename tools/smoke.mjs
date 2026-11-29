@@ -17,6 +17,7 @@ const BASE = process.env.BASE || 'http://localhost:8080';
 const OUT = new URL('../.smoke/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
 const problems = [];
+const warnings = [];
 let step = 0;
 
 async function shot(page, name) {
@@ -44,12 +45,23 @@ async function main() {
   await page.setViewport({ width: 1440, height: 950, deviceScaleFactor: 1 });
 
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`console.error: ${m.text()}`);
+    // Resource load failures are classified by URL below, not by console text.
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) {
+      problems.push(`console.error: ${m.text()}`);
+    }
   });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
-  page.on('requestfailed', (r) =>
-    problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`),
-  );
+  const ownOrigin = new URL(BASE).origin;
+  const requestProblem = (url, what) => {
+    let origin = '';
+    try { origin = new URL(url).origin; } catch {}
+    if (origin === ownOrigin) problems.push(`${what}: ${url}`);
+    else warnings.push(`third-party ${what}: ${url}`);
+  };
+  page.on('requestfailed', (r) => requestProblem(r.url(), `requestfailed (${r.failure()?.errorText})`));
+  page.on('response', (r) => {
+    if (r.status() >= 400) requestProblem(r.url(), `HTTP ${r.status()}`);
+  });
 
   console.log(`Loading ${BASE} …`);
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -565,6 +577,7 @@ async function main() {
   await browser.close();
 
   console.log('\n----------------------------------------');
+  for (const w of warnings) console.log('warning: ' + w);
   if (problems.length) {
     console.log(`FAILED with ${problems.length} problem(s):`);
     for (const p of problems) console.log('  - ' + p);
