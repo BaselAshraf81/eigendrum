@@ -13,11 +13,13 @@ import { contains, penPads } from './layout.js';
 
 const BORDER = [46, 34, 12];
 const BORDER_ERROR = [230, 20, 10];
+const BORDER_CROSSING = [220, 120, 0];
 const DOT = [4, 3, 3];
 const TRAIL = [255, 214, 150]; // bright warm white
 const JOIN = [90, 70, 40]; // the straight line the outline will take across a lift
 const DONE = [10, 190, 70];
 const CLEAR = [210, 24, 14];
+const UNDO = [200, 110, 0];
 
 // The sensor jitters by a fraction of an LED even when the finger is still, and
 // a point that close to the last one only adds noise to the outline.
@@ -27,6 +29,9 @@ const SMOOTH_WINDOW = 15;
 // A Release can arrive under another zone id and be dropped, so a finger that has
 // said nothing for this long is treated as lifted.
 const SILENT_MS = 500;
+// The Erae's sequencer replays recorded taps while you draw. A tap barely moves, so a
+// new touch only joins the outline once it has travelled this far in total, in LEDs.
+const TAP_TRAVEL = 1;
 
 const ACTION_CLICK = 0;
 const ACTION_RELEASE = 2;
@@ -58,6 +63,25 @@ export function lineLeds(x0, y0, x1, y1, plot) {
   }
 }
 
+/** True when segments ab and cd cross at a point inside both. Touching ends do not count. */
+function cross(a, b, c, d) {
+  const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+/** True when the segment ending at point k crosses an earlier segment that does not share a point with it. */
+function crossesEarlier(points, k) {
+  for (let i = 1; i < k - 1; i++) {
+    if (cross(points[i - 1], points[i], points[k - 1], points[k])) return true;
+  }
+  return false;
+}
+/** Whether an open polyline crosses itself anywhere. */
+export function selfCrosses(points) {
+  for (let k = 2; k < points.length; k++) {
+    if (crossesEarlier(points, k)) return true;
+  }
+  return false;
+}
 /**
  * Moving average over a closed loop: the last points wrap round to the first.
  * Only valid once the outline is being closed, which is when it is submitted.
@@ -85,6 +109,9 @@ export function smoothClosed(points, window = SMOOTH_WINDOW) {
  * down in several touches: lifting the finger leaves it open and the next touch
  * carries on from wherever it lands. Exactly one finger draws at a time; the
  * first to land on the canvas owns the stroke until it lifts.
+ *
+ * A touch is held back until it has moved TAP_TRAVEL, so a tap leaves no dot and
+ * no join. Each touch that does draw is a stroke, and undo takes off the last one.
  */
 export class PenSession {
   constructor(width, height) {
@@ -94,44 +121,61 @@ export class PenSession {
     this.points = [];
     // Indices of the points that start a new touch, so the trail can show the join.
     this.starts = new Set();
+    // Index of the first point of each stroke, oldest first, for undo.
+    this.strokes = [];
+    // The touch that has not yet moved far enough to draw: { points, travel }, or null.
+    this.pending = null;
+    // Whether the outline so far crosses itself.
+    this.crossing = false;
     this.id = null;
     this.seen = 0;
     this.lastId = null;
     this.fresh = false;
   }
-
-  /** Returns 'done' or 'clear' when a pad was tapped, otherwise null. */
+  /** Returns 'done', 'undo' or 'clear' when a pad was tapped, otherwise null. */
   touch(f, now) {
     if (f.action === ACTION_CLICK && this.id === null) {
-      for (const name of ['done', 'clear']) {
+      for (const name of ['done', 'undo', 'clear']) {
         if (contains(this.pads[name], f.x, f.y)) return name;
       }
-      this.id = f.id;
-      this.fresh = true;
+      this.begin(f.id);
     }
     // A finger that went quiet was let go of by expire(). If it speaks again it was
     // still down, and carries on as a new touch of the same outline.
-    if (this.id === null && f.action !== ACTION_RELEASE && f.id === this.lastId) {
-      this.id = f.id;
-      this.fresh = true;
-    }
+    if (this.id === null && f.action !== ACTION_RELEASE && f.id === this.lastId) this.begin(f.id);
     if (f.id !== this.id) return null;
     this.seen = now;
-    this.add(f.x, f.y);
+    if (this.pending) this.hold(f.x, f.y);
+    else this.add(f.x, f.y);
     if (f.action === ACTION_RELEASE) this.lift();
     return null;
   }
-
+  begin(id) {
+    this.id = id;
+    this.fresh = true;
+    this.pending = { points: [], travel: 0 };
+  }
+  /** Keeps a held touch's points until it has travelled far enough, then draws them all. */
+  hold(x, y) {
+    const held = this.pending.points;
+    const prev = held[held.length - 1];
+    if (prev) this.pending.travel += Math.hypot(x - prev.x, y - prev.y);
+    held.push({ x, y });
+    if (this.pending.travel <= TAP_TRAVEL) return;
+    this.pending = null;
+    this.strokes.push(this.points.length);
+    for (const p of held) this.add(p.x, p.y);
+  }
   /** Lets go of a drawing finger that has said nothing for SILENT_MS. */
   expire(now) {
     if (this.id !== null && now - this.seen > SILENT_MS) this.lift();
   }
-
+  /** A touch that was still held back when it lifted was a tap, and is forgotten. */
   lift() {
     this.lastId = this.id;
     this.id = null;
+    this.pending = null;
   }
-
   add(x, y) {
     const p = { x: Math.min(this.width, Math.max(0, x)), y: Math.min(this.height, Math.max(0, y)) };
     const last = this.points[this.points.length - 1];
@@ -142,34 +186,45 @@ export class PenSession {
     if (this.fresh && last) this.starts.add(this.points.length);
     this.fresh = false;
     this.points.push(p);
+    if (!this.crossing) this.crossing = crossesEarlier(this.points, this.points.length - 1);
   }
-
+  /** Takes off the last stroke, with the join that led into it. Returns false when there was none. */
+  undo() {
+    const from = this.strokes.pop();
+    if (from === undefined) return false;
+    this.points.length = from;
+    for (const k of this.starts) {
+      if (k >= from) this.starts.delete(k);
+    }
+    this.crossing = selfCrosses(this.points);
+    return true;
+  }
   clear() {
     this.points = [];
     this.starts.clear();
+    this.strokes = [];
+    this.crossing = false;
   }
-
   /** The smoothed outline in the stroke space the page's draw mode uses. */
   stroke() {
     return smoothClosed(this.points).map((p) => toStrokeSpace(p.x, p.y, this.width, this.height));
   }
-
   /** The raw points in stroke space, for the preview on the page. */
   preview() {
     return this.points.map((p) => toStrokeSpace(p.x, p.y, this.width, this.height));
   }
 }
-
 /**
  * The drawing canvas: dim dots across the whole zone, a border, the trail so far,
- * and the clear and done pads. The border goes red while an outline is being refused.
+ * and the clear, undo and done pads. The border goes red while an outline is being refused,
+ * and amber while the line crosses itself.
  */
 export function paintPen(rgb, width, height, session, refused) {
   rgb.fill(0);
   for (let j = 0; j < height; j++) {
     for (let i = 0; i < width; i++) put(rgb, width, i, j, DOT);
   }
-  const edge = refused ? BORDER_ERROR : BORDER;
+  const edge = refused ? BORDER_ERROR : session.crossing ? BORDER_CROSSING : BORDER;
   for (let i = 0; i < width; i++) {
     put(rgb, width, i, 0, edge);
     put(rgb, width, i, height - 1, edge);
@@ -193,4 +248,5 @@ export function paintPen(rgb, width, height, session, refused) {
   if (points.length === 1) put(rgb, width, Math.min(width - 1, Math.floor(points[0].x)), Math.min(height - 1, Math.floor(points[0].y)), TRAIL);
   fillRect(rgb, width, session.pads.done, DONE);
   fillRect(rgb, width, session.pads.clear, CLEAR);
+  fillRect(rgb, width, session.pads.undo, UNDO);
 }

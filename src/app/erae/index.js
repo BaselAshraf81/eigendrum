@@ -45,6 +45,8 @@ const PRESET_GUARD_MS = 2000;
 const IDLE_MS = 1000;
 const TOP_GUARD_MS = 300;
 const LINE_MS = 500;
+const PEN_PROMPT = 'draw on the erae, then press the green pad';
+const CROSSING_TEXT = 'the line crosses itself: undo the last stroke or clear';
 
 const SIM_REQUESTED = /[?&]sim(=|&|$)/.test(location.search);
 let simShimLoaded = false;
@@ -103,6 +105,8 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   let cueUntil = -1;
   let lastStatus = '';
   let penImage = null;
+  // Whether the status text is showing the crossing warning.
+  let crossingShown = false;
   let presetGuardUntil = 0;
   let lastTouch = -Infinity;
   let topGuardUntil = 0;
@@ -162,8 +166,9 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     releaseAll();
     pen = new PenSession(link.zone.width, link.zone.height);
     refusedUntil = -1;
+    crossingShown = false;
     drawing.enter();
-    els.status.textContent = 'draw on the erae, then press the green pad';
+    els.status.textContent = PEN_PROMPT;
   }
 
   function leavePen() {
@@ -183,12 +188,17 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     els.status.textContent = result.error;
   }
 
-  /** The canvas owns every touch. 'done' submits, 'clear' wipes, and 'clear' on an empty canvas leaves. */
+  /**
+   * The canvas owns every touch. 'done' submits, 'undo' takes off the last stroke,
+   * 'clear' wipes, and 'clear' on an empty canvas leaves.
+   */
   function onPenFinger(f, now) {
     const pad = pen.touch(f, now);
     if (pad === 'done') {
       submitPen();
       if (!pen) return;
+    } else if (pad === 'undo') {
+      if (pen.undo()) refusedUntil = -1;
     } else if (pad === 'clear') {
       if (!pen.points.length) {
         leavePen();
@@ -196,9 +206,16 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       }
       pen.clear();
       refusedUntil = -1;
-      els.status.textContent = 'draw on the erae, then press the green pad';
+      els.status.textContent = PEN_PROMPT;
     }
+    showCrossing();
     drawing.preview(pen.preview());
+  }
+  /** Says so while the outline crosses itself, and goes back to the prompt once it does not. */
+  function showCrossing() {
+    if (pen.crossing === crossingShown) return;
+    crossingShown = pen.crossing;
+    els.status.textContent = crossingShown ? CROSSING_TEXT : PEN_PROMPT;
   }
 
   function onFinger(f) {

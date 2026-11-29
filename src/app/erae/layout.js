@@ -31,10 +31,11 @@ export const FADERS = ['pitch', 'bright', 'mallet'];
 
 export const contains = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
-/** The two pads of the drawing canvas: clear at the bottom left, done at the bottom right. */
+/** The pads of the drawing canvas along the bottom edge: clear at the left, undo in the middle, done at the right. */
 export function penPads(width) {
   return {
     clear: { x: 0, y: 0, w: PEN_W, h: PAD },
+    undo: { x: Math.floor((width - PEN_W) / 2), y: 0, w: PEN_W, h: PAD },
     done: { x: width - PEN_W, y: 0, w: PEN_W, h: PAD },
   };
 }

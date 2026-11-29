@@ -36,11 +36,11 @@ Thirteen pads leave no room for the note name that used to sit above them, so it
 
 ## Drawing a shape
 
-Tap the violet pen pad. The whole surface becomes the canvas, with a red clear pad in the bottom-left corner and a green done pad in the bottom-right. Faders, presets and the drum ignore touches until you leave.
+Tap the violet pen pad. The whole surface becomes the canvas, with a red clear pad in the bottom-left corner, an amber undo pad in the middle of the bottom edge and a green done pad in the bottom-right. Faders, presets and the drum ignore touches until you leave.
 
-One finger draws at a time. The first finger on the canvas owns the stroke until it lifts, and every other finger is ignored. Lifting does not finish the outline: put a finger down again and it carries on from there, with a dim line showing how the gap will be joined.
+One finger draws at a time. The first finger on the canvas owns the stroke until it lifts, and every other finger is ignored. Lifting does not finish the outline: put a finger down again and it carries on from there, with a dim line showing how the gap will be joined. A touch only starts drawing once it has moved more than one LED, so a tap, such as one replayed by the Erae's sequencer while you draw, leaves no dot and no join.
 
-Tap done to close the outline and solve it. If it is refused, the border flashes red, the reason shows under the connect button, and your points stay so you can keep drawing. Tap clear to wipe the points. Clear on an empty canvas leaves pen mode.
+Tap done to close the outline and solve it. If it is refused, the border flashes red, the reason shows under the connect button, and your points stay so you can keep drawing. If the line crosses itself the border turns amber and the status text says so. Tap undo to take off the last stroke, or clear to wipe the points. Clear on an empty canvas leaves pen mode.
 
 The sensor jitters, so points closer than a quarter of an LED are dropped, points off the edge are pulled back to it, and the outline is smoothed a little before it is solved. A finger that goes quiet for half a second counts as lifted, because a Release can get lost.
 
