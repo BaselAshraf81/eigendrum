@@ -25,6 +25,7 @@ The nodal lines you see on the plate are the places that stay still. They are th
 - Type an equation instead, in polar `r(t)` or parametric `x(t), y(t)` form. Formulas are read by a small custom parser and never run as JavaScript. The syntax is on the [formulas page](formulas.html).
 - Change the reference pitch, the ring-out and the mallet. The mallet slider sets how wide it is and how hard it is, from a hard stick (about 0.9 ms of contact, bright) to a soft beater (about 14 ms, mostly fundamental) at the default 130 Hz.
 - Share a link, save the strike as a `.wav`, or save the plate as a `.png`.
+- Play it from an Embodme Erae 2 on the [Erae page](erae.html), in Chrome or Opera: the drum rings on the controller's LEDs and a tap strikes it. `npm run erae` opens it locally with a simulator.
 - Use the keyboard. Tab to the plate and press Enter or Space to strike. If your system asks for reduced motion, the plate holds still.
 
 Your shape stays in your browser. See [privacy.html](privacy.html) for what the site does collect.
