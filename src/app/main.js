@@ -553,7 +553,7 @@ function driveProfile(amps) {
  * one mode by itself. The second is not something a mallet can do; it exists
  * because you cannot understand a mixture without first hearing its ingredients.
  */
-function ring({ amps, taus, kind, x = 0, y = 0, gain = 1 }) {
+function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, ratio = CONTACT_DEFAULT }) {
   const { drum, freqs } = state;
 
   // Reference amplitude for the colour bands: peak displacement near the moment
@@ -602,6 +602,7 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1 }) {
     taus,
     sampleRate: ctx.sampleRate,
     gain,
+    onsetSeconds: 1 / (ratio * referenceHz()),
   });
   state.lastWav = { samples, sampleRate: ctx.sampleRate };
 
@@ -614,21 +615,27 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1 }) {
   src.connect(out).connect(masterBus);
 
   // Overlapping strikes are natural - a real drum does not mute itself when you
-  // hit it again - but the pile-up has to be bounded.
+  // hit it again - but the pile-up has to be bounded. A voice is kept with its
+  // gain node so the oldest can be faded out instead of cut: stopping a loud
+  // voice mid-cycle is a step in the waveform, which is an audible click.
+  const voice = { src, out };
   src.addEventListener('ended', () => {
-    const i = state.voices.indexOf(src);
+    const i = state.voices.indexOf(voice);
     if (i >= 0) state.voices.splice(i, 1);
   });
-  state.voices.push(src);
+  state.voices.push(voice);
   while (state.voices.length > MAX_VOICES) {
     const oldest = state.voices.shift();
+    const now = ctx.currentTime;
     try {
-      oldest.stop();
+      oldest.out.gain.cancelScheduledValues(now);
+      oldest.out.gain.setValueAtTime(oldest.out.gain.value, now);
+      oldest.out.gain.setTargetAtTime(0, now, 0.003);
+      oldest.src.stop(now + 0.03);
     } catch {
       /* already finished */
     }
-  }
-  src.start();
+  }  src.start();
 }
 
 /** A mallet lands at (x, y). Every mode responds, in proportion to how much it
@@ -660,6 +667,7 @@ function strike(x, y) {
     x,
     y,
     gain: TARGET_PEAK / headroom(),
+    ratio: contactRatio(),
   });
   // Say what is actually on screen. Leaving the readout on "Mode 8" while sixteen
   // modes ring together would be the interface lying about the physics.

@@ -367,6 +367,21 @@ test('the fast recurrence renders exactly what the direct formula would', () => 
   assert.ok(worst < 2e-5, `recurrence drifted from the direct formula by ${worst}`);
 });
 
+test('the onset ramp changes only the first contact time and leaves every later sample alone', () => {
+  const sampleRate = 16000;
+  const freqs = Float64Array.from([131.3, 209.7, 288.1]);
+  const amps = Float64Array.from([0.42, -0.19, 0.08]);
+  const taus = Float64Array.from([1.1, 0.7, 0.45]);
+  const onsetSeconds = 0.004;
+  const plain = renderStrike({ freqs, amps, taus, sampleRate });
+  const eased = renderStrike({ freqs, amps, taus, sampleRate, onsetSeconds });
+  const ramp = Math.floor(onsetSeconds * sampleRate);
+  for (let n = ramp; n < plain.length; n++) assert.equal(eased[n], plain[n]);
+  for (let n = 1; n < ramp; n++) {
+    assert.ok(Math.abs(eased[n]) < Math.abs(plain[n]), 'the ramp must only attenuate');
+  }
+  assert.equal(eased[0], 0);
+});
 test('modes above the Nyquist frequency are dropped rather than aliased', () => {
   const freqs = Float64Array.from([200, 40000]);
   const amps = Float64Array.from([0.5, 0.5]);
