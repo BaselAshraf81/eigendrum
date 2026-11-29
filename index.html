@@ -1207,9 +1207,12 @@
         air, not something the maths pins down.
       </p>
       <p>
-        The mallet works the same way. Its width is a slider; its contact time is fixed at a
-        few milliseconds, because no real beater is instant, and one that was would slam every
-        mode equally hard. Both change how much of a mode a strike can reach - neither one can
+        The mallet works the same way. One slider sets both how wide it is and how hard it is.
+        A hard stick touches the head for well under a millisecond (about 0.9 ms at the default
+        130 Hz) and keeps the bright upper modes. A soft beater stays on for several
+        milliseconds (about 14 ms) and leaves mostly the fundamental. The default is about
+        3.5 ms. No real beater is instant, and one that was would slam every mode equally hard.
+        Both change how much of a mode a strike can reach - neither one can
         shift where a mode actually sits. Damping is Rayleigh damping, so loss rises with the square of
         frequency: the high overtones die away first, which is why a drum darkens as it rings.
       </p>

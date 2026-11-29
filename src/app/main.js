@@ -479,35 +479,62 @@ function ensureAudio() {
 const malletRadius = () => Number(els.mallet.value) / 100;
 const brightness = () => Number(els.bright.value) / 100;
 
-// Mallet contact time, expressed as the harmonic number where its rolloff turns
-// over. 2.2 corresponds to roughly 3.5 ms of contact against a 130 Hz
-// fundamental, which is a felt beater rather than a stick. See audibleAmps.
-const CONTACT_RATIO = 2.2;
+// The mallet slider sets two things at once, because a real mallet does: how wide
+// it is (the Gaussian radius, which decides what the strike can reach spatially)
+// and how hard it is (the contact time, which decides which modes it can pump).
+//
+// Hardness is the contact ratio, the harmonic number where audibleAmps' contact
+// rolloff turns over, so contact time T = 1 / (ratio * reference pitch). The
+// default slider position keeps the old fixed 2.2 (about 3.5 ms at 130 Hz). It is
+// interpolated on a log scale, because both hardness and perceived brightness are
+// ratios: 8.8 at the narrow, hard-stick end (about 0.9 ms) and 0.55 at the wide,
+// soft-beater end (about 14 ms). Nothing here moves where a mode sits.
+const MALLET_MIN = 2;
+const MALLET_DEFAULT = 9;
+const MALLET_MAX = 30;
+const CONTACT_HARD = 8.8;
+const CONTACT_DEFAULT = 2.2;
+const CONTACT_SOFT = 0.55;
+
+/** Contact ratio for a slider value: log interpolation through the three anchors. */
+function contactRatio(value = Number(els.mallet.value)) {
+  const v = Math.min(MALLET_MAX, Math.max(MALLET_MIN, value));
+  const [lo, hi, from, to] =
+    v <= MALLET_DEFAULT
+      ? [MALLET_MIN, MALLET_DEFAULT, CONTACT_HARD, CONTACT_DEFAULT]
+      : [MALLET_DEFAULT, MALLET_MAX, CONTACT_DEFAULT, CONTACT_SOFT];
+  const t = (v - lo) / (hi - lo);
+  return Math.exp(Math.log(from) + t * (Math.log(to) - Math.log(from)));
+}
+
 // Where the hardest strike on this drum should land. Well under 1 so the tanh in
 // renderStrike stays a safety net rather than a distortion stage.
 const TARGET_PEAK = 0.72;
 
-/** One loudness scale per (drum, mallet), so relative strike loudness survives. */
+/**
+ * One loudness scale per drum, taken at the hardest mallet the slider can make
+ * (narrowest radius, shortest contact). That setting has the largest total drive,
+ * so no strike on any setting can reach the limiter, and a softer mallet comes
+ * out quieter as well as darker, as a real soft beater does. Scaling each radius
+ * to its own headroom did the opposite: it made a wide mallet louder on the
+ * fundamental and cancelled the cue. Depends only on the drum, so it is
+ * recomputed only when the drum changes.
+ */
 function headroom() {
-  const r = malletRadius();
-  if (!state.headroom || state.headroom.radius !== r) {
-    state.headroom = {
-      radius: r,
-      value: strikeHeadroom(
-        state.drum.mesh,
-        state.drum.modes,
-        state.norms,
-        state.freqs,
-        state.weights,
-        r,
-        CONTACT_RATIO,
-        referenceHz(),
-      ),
-    };
+  if (state.headroom === null || state.headroom === undefined) {
+    state.headroom = strikeHeadroom(
+      state.drum.mesh,
+      state.drum.modes,
+      state.norms,
+      state.freqs,
+      state.weights,
+      MALLET_MIN / 100,
+      CONTACT_HARD,
+      referenceHz(),
+    );
   }
-  return state.headroom.value;
+  return state.headroom;
 }
-
 /** |a_k| normalised to the loudest: how much of the sound each mode actually is. */
 function driveProfile(amps) {
   let peak = 0;
@@ -569,7 +596,13 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1 }) {
   const ctx = ensureAudio();
   if (!ctx) return;
 
-  const samples = renderStrike({ freqs, amps, taus, sampleRate: ctx.sampleRate, gain });
+  const samples = renderStrike({
+    freqs,
+    amps,
+    taus,
+    sampleRate: ctx.sampleRate,
+    gain,
+  });
   state.lastWav = { samples, sampleRate: ctx.sampleRate };
 
   const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
@@ -619,7 +652,7 @@ function strike(x, y) {
     malletRadius(),
     state.weights,
   );
-  const amps = audibleAmps(projected, state.norms, state.freqs, CONTACT_RATIO, referenceHz());
+  const amps = audibleAmps(projected, state.norms, state.freqs, contactRatio(), referenceHz());
   ring({
     amps,
     taus: decayTimes(state.freqs, 1.7, brightness(), referenceHz()),

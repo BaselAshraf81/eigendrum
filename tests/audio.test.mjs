@@ -249,16 +249,19 @@ test('overlapping voices can exceed full scale even though a single strike never
   const w = nodeWeights(mesh);
   const norms = modeNorms(mesh, modes, w);
   const taus = decayTimes(freqs, 1.7, 0.5, 130);
-  const CONTACT_RATIO = 2.2;
+  // The hardest mallet the slider can make (radius 0.02, contact ratio 8.8). main.js
+  // takes its one headroom per drum there, so no setting can exceed it.
+  const CONTACT_RATIO = 8.8;
+  const RADIUS = 0.02;
   const TARGET_PEAK = 0.72;
   const OUT_GAIN = 0.85; // main.js: out.gain.value
   const MAX_VOICES = 6;
   const SR = 48000;
 
-  const head = strikeHeadroom(mesh, modes, norms, freqs, w, 0.09, CONTACT_RATIO, 130);
+  const head = strikeHeadroom(mesh, modes, norms, freqs, w, RADIUS, CONTACT_RATIO, 130);
   const gain = TARGET_PEAK / head;
   const amps = audibleAmps(
-    strikeAmplitudes(mesh, modes, 0.22, 0, 0.09, w),
+    strikeAmplitudes(mesh, modes, 0.05, 0, RADIUS, w),
     norms,
     freqs,
     CONTACT_RATIO,

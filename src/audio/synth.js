@@ -185,7 +185,10 @@ export function modeNorms(mesh, modes, weights = null) {
  *     the recipe for a gong, not a drum.
  *  3. The mallet's contact time. No beater is an impulse: a force pulse lasting
  *     T cannot pump a mode whose period is much shorter than T. Modelled as a
- *     one-pole rolloff with its corner at `contactRatio` times `refHz`.
+ *     one-pole rolloff with its corner at `contactRatio` times `refHz`, so
+ *     T is about 1 / (contactRatio * refHz). The mallet slider sets this ratio:
+ *     a hard stick is a high ratio and keeps the upper modes, a soft beater a
+ *     low one that leaves mostly the fundamental.
  *
  * `refHz` is the reference pitch (the slider), NOT this drum's own fundamental.
  * One mallet has one contact time, so the corner must not move when the outline

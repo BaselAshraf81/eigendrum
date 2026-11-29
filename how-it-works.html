@@ -199,9 +199,15 @@
         <p>
           No real beater is instantaneous. A force pulse lasting <span class="tex">T</span>
           cannot pump a mode whose period is far shorter than <span class="tex">T</span>,
-          which is modelled here as a one-pole rolloff. It is fixed at a ratio of the
-          fundamental rather than at an absolute frequency, so the timbre does not drift
-          when you move the pitch slider.
+          which is modelled here as a one-pole rolloff. The mallet slider sets it: the
+          corner sits at a chosen multiple of the reference pitch, so
+          <span class="tex">T = 1 / (ratio x reference pitch)</span>. At the default 130 Hz a hard
+          stick touches the head for about 0.9 ms and keeps the bright upper modes, the
+          default is about 3.5 ms, and a soft beater stays on for about 14 ms and leaves
+          mostly the fundamental. Because the corner follows the reference pitch rather
+          than an absolute frequency, the timbre does not drift when you move the pitch
+          slider. The same slider also sets the mallet's width. Neither moves where a mode
+          sits.
         </p>
         <p>
           Decay is <strong>Rayleigh damping</strong>,
@@ -292,8 +298,8 @@
             and air.
           </li>
           <li>
-            <strong>Modelled, but neither of the above.</strong> The mallet - its width is
-            a slider, its contact time is fixed. Both affect how much of each mode a
+            <strong>Modelled, but neither of the above.</strong> The mallet - one slider sets
+            both its width and its hardness (contact time). Both affect how much of each mode a
             strike can reach, but neither one moves a mode's frequency.
           </li>
         </ul>
