@@ -1,76 +1,83 @@
 # Eigendrum on the Erae 2
 
-This branch draws the live drum on the Erae's 42 x 24 LEDs. Nodal lines and colours move as the drum rings. A tap strikes the drum at that spot, and how hard you press sets how loud it is. Faders, preset buttons and a tension strip sit on either side. The sound still comes from the laptop.
+This branch draws the live drum on the Erae's 42 x 24 LEDs. Nodal lines and colours move as the drum rings. A tap strikes the drum at that spot, and how hard you press sets how loud it is. Faders sit on the left, preset pads and a tension strip on the right. The sound still comes from the laptop.
 
 ## The surface
 
 ```
- cols 0-8          cols 9-32            cols 33-41
-+--------+------------------------+------------+
-| P  R  M|                        | F#  (note) |
-| i  i  a|                        |            |
-| t  n  l|          drum          | [] []   || |
-| c  g  l|                        | [] []   || |
-| h     e|                        | [] []   || |
-|       t|                        | [] []   || |
-|        |                        | [] pen  || |
-+--------+------------------------+------------+
+ cols 0-7   8-9   cols 10-32               cols 33-41
++--------+-----+------------------------+-------------+
+| P  R  M|     |                        |  [] []      |
+| i  i  a|     |                        |  [] []      |
+| t  n  l| gap |          drum          |  [] []   || |
+| c  g  l|     |                        |  [] []   || |
+| h     e|     |                        |  [] []   || |
+|       t|     |                        |  [] []   || |
+|        |     |                        |  []      || |
+|        |     |                        |  pen        |
++--------+-----+------------------------+-------------+
 ```
 
-- Pitch, ring-out and mallet faders: touch or slide up and down to set them. The sliders on screen follow, and the other way round.
+- Pitch, ring-out and mallet faders: touch or slide up and down to set them. A fader only takes a finger that lands on it first, so a strike that slides off the drum's left edge cannot drag it. The two dark columns are there for the same reason.
+
 - Drum: tap to strike. Pressure sets loudness. Several fingers make separate, overlapping strikes.
-- Note: the lowest mode's nearest note. The octave is dropped when it does not fit.
-- Presets: tap one to switch shape. The bright one is selected. Taps are ignored while a shape is solving.
-- Draw (the violet pen, last in the preset grid): tap it, then draw a closed outline with one finger anywhere on the surface. The whole surface becomes the canvas and the controls hide. Lift to turn the outline into a drum, same as drawing on the page. If it is too short or crosses itself, the border flashes red, the reason shows under the connect button, and you can try again. Tap the lit pen to cancel.
-- Tension: hold a finger on the tension strip and slide it up to raise the pitch of everything ringing, up to 4 semitones. Let go and it springs back. This speeds the sound up rather than solving a new drum, so the ring also gets a little shorter. A press on one spot of the head, like a hand on a frame drum, is not built yet.
+
+- Mallet cue: moving the mallet fader, or the mallet slider on screen, shows a faint ring on the drum for about half a second. Its size is the mallet's size. A soft beater is a wide, blurred ring and the hardest stick is one LED.
+
+- Presets: thirteen 2 x 2 pads with a dark LED round each. The bright one is selected. The first eleven are the presets on the page. The last two exist only here: a polar equation, `r = 1 + 0.5cos(t*(1+t*0.666))`, and a slab with four tongues cut in from one edge, like a tongue drum or mbira. Taps are ignored while a shape is solving and for 2 seconds after a drawn or typed shape solves, because the Erae's sequencer replays old taps exactly like new ones.
+
+- Tension strip: hold a finger on it and slide up to raise the pitch of everything ringing, up to 4 semitones. Let go and it springs back.
+
+- Off-drum press: press anywhere on the drum area outside the outline, more than one LED clear of it, and the pressure bends the pitch the same way, up to the same 4 semitones. With the strip and a press both held, the bigger bend wins. Touches within one LED of the outline do nothing, so a strike that just misses the rim stays silent. The checkbox on the page turns this off.
+
+Both bends speed the sound up rather than solving a new drum, so the ring also gets a little shorter. Pressing inside the drum to change its tension or damping where you press needs a new model and is not built.
+
+Thirteen pads leave no room for the note name that used to sit above them, so it is gone.
+
+## Drawing a shape
+
+Tap the violet pen pad. The whole surface becomes the canvas, with a red clear pad in the bottom-left corner and a green done pad in the bottom-right. Faders, presets and the drum ignore touches until you leave.
+
+One finger draws at a time. The first finger on the canvas owns the stroke until it lifts, and every other finger is ignored. Lifting does not finish the outline: put a finger down again and it carries on from there, with a dim line showing how the gap will be joined.
+
+Tap done to close the outline and solve it. If it is refused, the border flashes red, the reason shows under the connect button, and your points stay so you can keep drawing. Tap clear to wipe the points. Clear on an empty canvas leaves pen mode.
+
+The sensor jitters, so points closer than a quarter of an LED are dropped, points off the edge are pulled back to it, and the outline is smoothed a little before it is solved. A finger that goes quiet for half a second counts as lifted, because a Release can get lost.
 
 ## Try it without an Erae
 
 You need Node 20 or newer and Chrome or Opera.
 
-1. Get the code and switch to this branch:
+1. `git clone https://github.com/BaselAshraf81/eigendrum.git`, then `cd eigendrum` and `git checkout feature/erae-midi`.
 
-   ```
-   git clone https://github.com/BaselAshraf81/eigendrum.git
-   cd eigendrum
-   git checkout feature/erae-midi
-   ```
+2. Run `npm run erae`. It starts a local server and opens Eigendrum with a small `simulated erae` panel in the bottom-right corner. Leave the terminal open and press Ctrl+C there to stop.
 
-2. Run `npm run erae`. It starts a local server and opens one tab: Eigendrum, with a small `simulated erae` panel in the bottom-right corner. Leave the terminal open. Press Ctrl+C there to stop.
-3. Click "connect erae".
-4. In the simulated erae panel, use the mouse in place of your fingers:
-   - Tap the drum to strike it.
-   - Drag a fader to change pitch, ring-out or the mallet.
-   - Tap a preset to switch shape.
-   - Hold the tension strip and drag up to raise the pitch, and back down to bring it down again. Let go and it springs back. The pressure slider only sets how hard a strike hits: a mouse has no pressure, so it stands in for the Erae's own pressure sensor, for strikes only.
-5. `hide` folds the panel to its title bar and `open in own window` moves it to its own tab. On a narrow screen it starts folded.
+3. Click "connect erae", then use the mouse in the panel in place of your fingers. The panel's pressure slider stands in for the Erae's pressure sensor: it sets how hard a strike hits, and how far an off-drum press bends. With the mouse held down, the scroll wheel moves it too.
+
+`hide` folds the panel to its title bar and `open in own window` moves it to its own tab.
 
 ## Try it with your Erae 2
 
-1. In Erae Lab, add one API Zone at index 0 that covers the whole surface, and send the layout to the Erae. Plug the Erae in over USB.
-2. Run `npm run erae -- --no-open`. It starts the server without opening any tabs. Then open `http://localhost:8080/` in Chrome or Opera. Not file://, and not Safari or Firefox, which have no Web MIDI with SysEx.
+1. In Erae Lab, add one API Zone at index 0 that covers the whole surface, send the layout to the Erae, and plug it in over USB.
+
+2. Run `npm run erae -- --no-open` and open `http://localhost:8080/` in Chrome or Opera. Not file://, and not Safari or Firefox, which have no Web MIDI with SysEx.
+
 3. Click "connect erae" and allow the MIDI permission.
 
-The line under the button tells you where you are:
+When it works, one line under the button reads `erae 2 connected, 42 x 24, led 22 fps, eigendrum.com`, with the LED frame rate live. The donation banner at the top of the page stays hidden for the rest of the visit. Otherwise the status says `erae not found` (check the cable and the layout), `no api zone: add one in erae lab`, `erae did not answer` (the Erae is not running the API), `midi access was blocked` (reset the permission), or that the address or browser cannot use Web MIDI. A zone narrower than 34 LEDs gets the drum alone.
 
-- `erae connected, 42 x 24` means it worked.
-- `erae not found`: no port with "erae" in its name. Check the cable and that the layout was sent.
-- `no api zone: add one in erae lab`: zone 0 does not exist. Redo step 1.
-- `erae did not answer`: the port is there but the Erae is not running the API.
-- `midi access was blocked`: reset the permission in the site settings.
-- `web midi needs https or localhost` and `web midi not available in this browser` need a different address or browser.
+After more than a second with no touches, the top row ignores new touches for 300 ms, since switching back from another Erae layout means pressing the buttons along that edge.
 
-A zone narrower than 34 LEDs gets the drum alone, with no controls.
+## LED traffic
+
+Web MIDI gives no sign of when a message has gone out, so there is nothing to throttle against. A fast two-handed roll on a real Erae blanked the whole grid for about a second and a half when every frame was a full 42 x 24 image. Now the drum, the left faders and the right column are sent as separate images, each only when its pixels changed. The drum goes at most every 40 ms, or every 66 ms with four or more voices ringing. A full image every 2 seconds repairs anything lost. In the simulator a sustained roll went from about 45 kB/s to 23 kB/s.
 
 ## What is tested
 
-The simulator speaks the same SysEx bytes as the real device, and the picture only reaches it as those bytes. The byte code is checked against Embodme's Python reference and the vendor example in `tools/erae-sim/vendor/`. None of this has run on a real Erae yet.
+The simulator speaks the same SysEx bytes as the real device. The byte code is checked against Embodme's Python reference and the vendor example in `tools/erae-sim/vendor/`. The earlier version of this branch ran on a real Erae 2. The changes above have only run in the simulator.
 
-Pixels and rectangles take 0 to 127 per channel, images 0 to 255 (Embodme's API PDF). If colours look wrong, start with the note at the top of `tools/erae-sim/sim.js` and the palettes in `src/app/erae/raster.js` and `controls.js`.
-
-Checks: `npm test`, `node tools/erae-sim/check-codec.mjs`, and `http://localhost:8080/tools/erae-sim/check.html?sim` then "Run checks" (close any other simulator tab first). The LEDs keep updating when the browser window is minimised or hidden, because a small worker drives them then. Chrome can still freeze a background tab that has been silent for a long time (Memory Saver), so keep the tab open and, if the Erae stops updating after minutes in the background, switch Memory Saver off for localhost. This is untested on a real device.
+Checks: `npm test`, `node tools/erae-sim/check-codec.mjs`, and `http://localhost:8080/tools/erae-sim/check.html?sim` then "Run checks" (close any other simulator tab first). The LEDs keep updating when the window is hidden, because a small worker drives them then.
 
 ## Where the code is
 
-- `src/app/erae/`: the connect button, finger routing and 25 Hz LED frames (`index.js`), layout and controls (`layout.js`, `controls.js`), Web MIDI and SysEx (`link.js`, `codec.js`), and the drum's LED image (`raster.js`).
-- `tools/erae-sim/`: the simulator and its checks. `start.mjs` is the `npm run erae` launcher.
+`src/app/erae/` holds finger routing (`index.js`), layout and controls (`layout.js`, `controls.js`), drawing (`pen.js`), the off-drum press (`press.js`), the mallet cue (`cue.js`), the two extra shapes (`shapes.js`), LED pacing (`leds.js`), Web MIDI and SysEx (`link.js`, `codec.js`) and the drum's LED image (`raster.js`). `tools/erae-sim/` is the simulator and its checks.
