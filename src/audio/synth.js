@@ -311,9 +311,11 @@ const MAX_SECONDS = 21;
 /**
  * How long a strike sounds, in seconds, including the end fade.
  *
- * Each mode k decays as |a_k| exp(-t / tau_k), and the voice can never be louder
- * than the sum of |a_k|, so the last mode to fall below INAUDIBLE times that sum
- * sets the length. A fixed multiple of the longest tau used to stop the voice
+ * Each mode k decays as |a_k| exp(-t / tau_k). The threshold is referenced to the
+ * largest single |a_k|: the real peak lies between that and the sum of |a_k|,
+ * and the sum is a loose bound because modes are never all in phase, so
+ * measuring against it stopped voices well short of 60 dB below the real peak.
+ * The last mode to fall below INAUDIBLE times max |a_k| sets the length. A fixed multiple of the longest tau used to stop the voice
  * while the fundamental was still about 23 dB down, which you could hear as a
  * cut. Gain scales every amplitude alike, so the length does not depend on it.
  * Modes renderStrike drops (at or above Nyquist) count for nothing here either.
@@ -321,7 +323,7 @@ const MAX_SECONDS = 21;
 export function ringSeconds(freqs, amps, taus, sampleRate = 48000) {
   const heard = (k) => (freqs[k] > 0 && freqs[k] < sampleRate / 2 ? Math.abs(amps[k]) : 0);
   let bound = 0;
-  for (let k = 0; k < amps.length; k++) bound += heard(k);
+  for (let k = 0; k < amps.length; k++) bound = Math.max(bound, heard(k));
   let last = 0;
   if (bound > 0) {
     for (let k = 0; k < amps.length; k++) {
