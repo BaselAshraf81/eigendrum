@@ -494,10 +494,11 @@ const malletRadius = () => Number(els.mallet.value) / 100;
 // main note rang just as long at either end. The balance now stays at the old
 // default, so Rayleigh damping still kills the high modes first, and the base runs
 // on a log scale, because ring length is heard as a ratio: 0.3 s at the left,
-// 8 s at the right, and the old 1.7 s at the default position.
+// 3 s at the right, and the old 1.7 s at the default position.
 const RING_MIN = 0.3;
 const RING_DEFAULT = 1.7;
-const RING_MAX = 8;
+// 3 s, so even the circle's fundamental falls 60 dB inside synth.js's render cap.
+const RING_MAX = 3;
 const RING_BALANCE = 0.5;
 
 /** Base decay seconds for the ring-out slider, log interpolated through the anchors. */

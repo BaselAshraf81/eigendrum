@@ -304,8 +304,9 @@ const INAUDIBLE = 1e-3;
 // A raised-cosine fade over the last few samples, so stopping at the threshold
 // cannot click even when the signal there is not exactly zero.
 const END_FADE_SECONDS = 0.04;
-// Only bounds memory: a 16 s mono Float32 voice at 48 kHz is about 3 MB.
-const MAX_SECONDS = 16;
+// 6.9 time constants of the longest base decay (3 s) is about 20.7 s, so the whole
+// ring fits; a 21 s mono Float32 voice at 48 kHz is about 4 MB.
+const MAX_SECONDS = 21;
 
 /**
  * How long a strike sounds, in seconds, including the end fade.
