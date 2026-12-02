@@ -49,10 +49,10 @@ const IDLE_MS = 1000;
 const TOP_GUARD_MS = 300;
 const LINE_MS = 500;
 // A finger that stays this long on a shape pad, without moving more than HOLD_SLOP LEDs, opens the pen for that pad.
-const HOLD_MS = 600;
+const HOLD_MS = 3000;
 const HOLD_SLOP = 1;
 // The pad only starts to light up after this much of the hold, so an ordinary tap does not flicker.
-const HOLD_SHOW_MS = 100;
+const HOLD_SHOW_MS = 300;
 const PEN_PROMPT = 'draw on the erae, then press the green pad';
 const CROSSING_TEXT = 'the line crosses itself: undo the last stroke or clear';
 
