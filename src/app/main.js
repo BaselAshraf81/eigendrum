@@ -486,7 +486,27 @@ function ensureAudio() {
 }
 
 const malletRadius = () => Number(els.mallet.value) / 100;
-const brightness = () => Number(els.bright.value) / 100;
+
+// The ring-out slider sets how long the drum rings: decayTimes' base seconds, which
+// is the decay time of a mode at the reference pitch. It used to move the balance
+// between the mass and stiffness damping terms with the base fixed at 1.7 s, and
+// that left the fundamental's decay time at 1.7 s across the whole range, so the
+// main note rang just as long at either end. The balance now stays at the old
+// default, so Rayleigh damping still kills the high modes first, and the base runs
+// on a log scale, because ring length is heard as a ratio: 0.3 s at the left,
+// 8 s at the right, and the old 1.7 s at the default position.
+const RING_MIN = 0.3;
+const RING_DEFAULT = 1.7;
+const RING_MAX = 8;
+const RING_BALANCE = 0.5;
+
+/** Base decay seconds for the ring-out slider, log interpolated through the anchors. */
+function ringBase(value = Number(els.bright.value)) {
+  const v = Math.min(100, Math.max(0, value));
+  const [lo, from, to] = v <= 50 ? [0, RING_MIN, RING_DEFAULT] : [50, RING_DEFAULT, RING_MAX];
+  const t = (v - lo) / 50;
+  return Math.exp(Math.log(from) + t * (Math.log(to) - Math.log(from)));
+}
 
 // The mallet slider sets two things at once, because a real mallet does: how wide
 // it is (the Gaussian radius, which decides what the strike can reach spatially)
@@ -692,7 +712,7 @@ function strike(x, y, vel = 1) {
   const amps = audibleAmps(projected, state.norms, state.freqs, contactRatio(), referenceHz());
   ring({
     amps,
-    taus: decayTimes(state.freqs, 1.7, brightness(), referenceHz()),
+    taus: decayTimes(state.freqs, ringBase(), RING_BALANCE, referenceHz()),
     kind: 'strike',
     x,
     y,
@@ -722,7 +742,7 @@ function playModeAlone(i) {
   // A lone sinusoid needs far less gain than a strike to reach the same level, and
   // keeping it clear of the soft limiter leaves it a pure tone rather than a
   // limiter-coloured one.
-  ring({ amps, taus: decayTimes(freqs, 1.7, brightness(), referenceHz()), kind: 'mode', gain: 0.45 });
+  ring({ amps, taus: decayTimes(freqs, ringBase(), RING_BALANCE, referenceHz()), kind: 'mode', gain: 0.45 });
   setSelected(els.spectrum, i);
   showModeReadout(i, true);
 }
@@ -1417,8 +1437,8 @@ els.pitch.addEventListener('input', () => {
 });
 
 els.bright.addEventListener('input', () => {
-  const v = brightness();
-  els.brightOut.textContent = v < 0.28 ? 'short thud' : v > 0.72 ? 'long shimmer' : 'balanced';
+  const s = ringBase();
+  els.brightOut.textContent = s < 0.8 ? 'short thud' : s > 3.5 ? 'long ring' : 'medium ring';
 });
 
 els.mallet.addEventListener('input', () => {
