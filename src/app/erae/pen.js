@@ -32,6 +32,9 @@ const SILENT_MS = 500;
 // The Erae's sequencer replays recorded taps while you draw. A tap barely moves, so a
 // new touch only joins the outline once it has travelled this far in total, in LEDs.
 const TAP_TRAVEL = 1;
+// A loaded outline keeps this many LEDs clear of each edge, past the border and the pads.
+const LOAD_MARGIN = 3;
+const LOAD_STEP = 0.3;
 
 const ACTION_CLICK = 0;
 const ACTION_RELEASE = 2;
@@ -52,6 +55,31 @@ function put(rgb, width, i, j, c) {
 export function toStrokeSpace(x, y, width, height) {
   const half = height / 2;
   return { x: (x - width / 2) / half, y: (y - half) / half };
+}
+
+/**
+ * A saved outline back onto the canvas, in zone units: centred, scaled to fill most
+ * of the zone clear of the border and the pads, and filled in with points a little
+ * over MIN_STEP apart, so smoothing treats it like a finger's trace. Its size does
+ * not matter, as an outline is normalised to unit area before it is solved.
+ */
+export function outlineToZone(polygon, width, height) {
+  const xs = polygon.map((p) => p.x);
+  const ys = polygon.map((p) => p.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const spanX = Math.max(...xs) - minX;
+  const spanY = Math.max(...ys) - minY;
+  const scale = 0.8 * Math.min((width - 2 * LOAD_MARGIN) / spanX, (height - 2 * LOAD_MARGIN) / spanY);
+  const place = (p) => ({ x: width / 2 + (p.x - minX - spanX / 2) * scale, y: height / 2 + (p.y - minY - spanY / 2) * scale });
+  const out = [];
+  for (let k = 0; k < polygon.length; k++) {
+    const a = place(polygon[k]);
+    const b = place(polygon[(k + 1) % polygon.length]);
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / LOAD_STEP));
+    for (let s = 0; s < steps; s++) out.push({ x: a.x + ((b.x - a.x) * s) / steps, y: a.y + ((b.y - a.y) * s) / steps });
+  }
+  return out;
 }
 
 /** Calls plot(i, j) for every LED cell the segment touches, stepping at half an LED. */
@@ -131,6 +159,15 @@ export class PenSession {
     this.seen = 0;
     this.lastId = null;
     this.fresh = false;
+    // True while the canvas holds exactly the outline load() put there.
+    this.loaded = false;
+  }
+  /** Starts from an outline drawn before, as one stroke, so undo or clear takes it off. */
+  load(points) {
+    this.clear();
+    this.strokes.push(0);
+    for (const p of points) this.add(p.x, p.y);
+    this.loaded = true;
   }
   /** Returns 'done', 'undo' or 'clear' when a pad was tapped, otherwise null. */
   touch(f, now) {
@@ -163,6 +200,7 @@ export class PenSession {
     held.push({ x, y });
     if (this.pending.travel <= TAP_TRAVEL) return;
     this.pending = null;
+    this.loaded = false;
     this.strokes.push(this.points.length);
     for (const p of held) this.add(p.x, p.y);
   }
@@ -192,6 +230,7 @@ export class PenSession {
   undo() {
     const from = this.strokes.pop();
     if (from === undefined) return false;
+    this.loaded = false;
     this.points.length = from;
     for (const k of this.starts) {
       if (k >= from) this.starts.delete(k);
@@ -200,6 +239,7 @@ export class PenSession {
     return true;
   }
   clear() {
+    this.loaded = false;
     this.points = [];
     this.starts.clear();
     this.strokes = [];

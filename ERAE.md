@@ -26,7 +26,7 @@ Eigendrum's Erae page, `/erae` (https://eigendrum.com/erae once it is live, http
 
 - Mallet cue: moving the mallet fader, or the mallet slider on screen, shows a faint ring on the drum for about half a second. Its size is the mallet's size. A soft beater is a wide, blurred ring and the hardest stick is one LED.
 
-- Presets: thirteen 2 x 2 pads with a dark LED round each. The bright one is selected. The first eleven are the presets on the page. The last two exist only here: a polar equation, `r = 1 + 0.5cos(t*(1+t*0.666))`, and a slab with four tongues cut in from one edge, like a tongue drum or mbira. Taps are ignored while a shape is solving and for 2 seconds after a drawn or typed shape solves, because the Erae's sequencer replays old taps exactly like new ones.
+- Presets: thirteen 2 x 2 pads with a dark LED round each. The bright one is selected. The first eleven are the presets on the page. The last two exist only here: a polar equation, `r = 1 + 0.5cos(t*(1+t*0.666))`, and an empty pad, shown as two dim corners, waiting for a shape of your own. Taps are ignored while a shape is solving and for 2 seconds after a drawn or typed shape solves, because the Erae's sequencer replays old taps exactly like new ones.
 
 - Tension strip: hold a finger on it and slide up to raise the pitch of everything ringing, up to 4 semitones. Let go and it springs back.
 
@@ -44,6 +44,7 @@ One finger draws at a time. The first finger on the canvas owns the stroke until
 
 Tap done to close the outline and solve it. If it is refused, the border flashes red, the reason shows in the console's status line, and your points stay so you can keep drawing. If the line crosses itself the border turns amber and the status text says so. Tap undo to take off the last stroke, or clear to wipe the points. Clear on an empty canvas leaves pen mode.
 
+To draw a shape for a pad, hold the pad still for 0.6 seconds: it turns violet as you hold, then the canvas opens with the status reading `drawing for button N`. A tap on the empty pad opens it straight away. If the pad already has a shape of yours, it starts on the canvas. Done saves the outline to that pad, in this browser's local storage, and plays it; the pad then shows one brighter corner. Clear then done on an empty canvas gives the pad back its own shape, or leaves the empty pad empty. `reset buttons` in the console forgets every drawn pad.
 The sensor jitters, so points closer than a quarter of an LED are dropped, points off the edge are pulled back to it, and the outline is smoothed a little before it is solved. A finger that goes quiet for half a second counts as lifted, because a Release can get lost.
 
 ## Try it without an Erae
@@ -82,4 +83,4 @@ Checks: `npm test`, `node tools/erae-sim/check-codec.mjs`, and `http://localhost
 
 ## Where the code is
 
-`erae.html` is generated from `index.html` by `tools/erae-page/build.mjs` (`npm run erae-page`), with the console and setup markup in `tools/erae-page/` and the Erae-only styles in `styles/erae.css`. `npm test` fails when `erae.html` is stale. `src/app/main.js` imports `src/app/erae/` only on a page marked `data-page="erae"`. `src/app/erae/` holds finger routing (`index.js`), layout and controls (`layout.js`, `controls.js`), drawing (`pen.js`), the off-drum press (`press.js`), the mallet cue (`cue.js`), the two extra shapes (`shapes.js`), LED pacing (`leds.js`), Web MIDI and SysEx (`link.js`, `codec.js`) and the drum's LED image (`raster.js`). `tools/erae-sim/` is the simulator and its checks.
+`erae.html` is generated from `index.html` by `tools/erae-page/build.mjs` (`npm run erae-page`), with the console and setup markup in `tools/erae-page/` and the Erae-only styles in `styles/erae.css`. `npm test` fails when `erae.html` is stale. `src/app/main.js` imports `src/app/erae/` only on a page marked `data-page="erae"`. `src/app/erae/` holds finger routing (`index.js`), layout and controls (`layout.js`, `controls.js`), drawing (`pen.js`), the off-drum press (`press.js`), the mallet cue (`cue.js`), the two extra pads (`shapes.js`), the pads you draw for (`pads.js`), LED pacing (`leds.js`), Web MIDI and SysEx (`link.js`, `codec.js`) and the drum's LED image (`raster.js`). `tools/erae-sim/` is the simulator and its checks.

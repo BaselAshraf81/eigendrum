@@ -14,6 +14,11 @@ const FADER_COLOURS = {
 const NOTE = [190, 180, 160];
 const PRESET_IDLE = [40, 33, 8];
 const PRESET_ON = [235, 195, 25]; // chrome yellow marks the selection, as on screen
+// One brighter corner on a pad that holds the player's own outline.
+const CUSTOM_IDLE = [130, 108, 26];
+const CUSTOM_ON = [255, 250, 225];
+// A pad is only 2 x 2, so its outline is its fill: an empty pad lights two opposite corners instead.
+const EMPTY = [24, 20, 5];
 // Violet is not used anywhere else on the surface, so the pen is never mistaken for a preset.
 const DRAW_IDLE = [44, 12, 64];
 const DRAW_TIP = [215, 110, 255];
@@ -74,6 +79,25 @@ function drawButton(rgb, width, r, ground) {
   put(rgb, width, r.x + 1, r.y + 1, DRAW_TIP.map((v) => v >> 1));
   if (r.w > 2) put(rgb, width, r.x + 2, r.y + 1, DRAW_TIP.map((v) => v >> 2));
 }
+const mix = (a, b, t) => a.map((v, k) => Math.round(v + (b[k] - v) * t));
+
+/**
+ * One shape pad. A finger holding it turns it toward the pen's violet as the hold
+ * fills, so the player sees the editor coming before it opens.
+ */
+function presetPad(rgb, width, r, values) {
+  const on = r.index === values.selected;
+  const holding = values.holding && values.holding.index === r.index ? values.holding.progress : -1;
+  if (values.empty.has(r.index) && holding < 0) {
+    fillRect(rgb, width, r, [0, 0, 0]);
+    put(rgb, width, r.x, r.y + r.h - 1, EMPTY);
+    put(rgb, width, r.x + r.w - 1, r.y, EMPTY);
+    return;
+  }
+  const ground = on ? PRESET_ON : PRESET_IDLE;
+  fillRect(rgb, width, r, holding >= 0 ? mix(ground, DRAW_TIP, holding) : ground);
+  if (holding < 0 && values.custom.has(r.index)) put(rgb, width, r.x, r.y + r.h - 1, on ? CUSTOM_ON : CUSTOM_IDLE);
+}
 function text(rgb, width, r, s) {
   // The octave goes first when space is short: the letter matters more than the digit.
   if (textWidth(s) > r.w) s = s.replace(/\d+$/, '');
@@ -94,12 +118,14 @@ function text(rgb, width, r, s) {
 /**
  * ui: the layout. values: { faders: { pitch, bright, mallet } as 0 to 1,
  * note: a name like 'F#3' or '', selected: index of the lit preset or -1,
- * tension: 0 to 1, or -1 when no finger holds the strip }.
+ * tension: 0 to 1, or -1 when no finger holds the strip, custom: a Set of
+ * pads holding a drawn outline, empty: a Set of pads with no shape at all,
+ * holding: { index, progress } for a pad being held, progress 0 to 1, or null }.
  */
 export function paintControls(rgb, width, ui, values) {
   for (const r of ui.faders) fader(rgb, width, r, values.faders[r.name], FADER_COLOURS[r.name]);
   if (ui.note && values.note) text(rgb, width, ui.note, values.note);
-  for (const r of ui.presets) fillRect(rgb, width, r, r.index === values.selected ? PRESET_ON : PRESET_IDLE);
+  for (const r of ui.presets) presetPad(rgb, width, r, values);
   if (ui.draw) drawButton(rgb, width, ui.draw, DRAW_IDLE);
   if (ui.tension) {
     const t = ui.tension;

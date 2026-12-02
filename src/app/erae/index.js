@@ -14,12 +14,13 @@ import { EraeLink, ZONE, unavailableReason } from './link.js';
 import { EraeRaster } from './raster.js';
 import { layout, contains } from './layout.js';
 import { paintControls } from './controls.js';
-import { PenSession, paintPen } from './pen.js';
+import { PenSession, outlineToZone, paintPen } from './pen.js';
 import { LedStream } from './leds.js';
 import { MARGIN, PressTracker, outlineDistance } from './press.js';
 import { Calibration, DEFAULT_PRESSURE, forgetPressure, loadPressure, normalisePressure, paintCalibration, savePressure } from './calibrate.js';
 import { CUE_MS, paintMalletCue } from './cue.js';
 import { EXTRA_SHAPES } from './shapes.js';
+import { forgetPads, loadPads, savePads, storedForm } from './pads.js';
 import { freqToNote } from '../../audio/notes.js';
 import { startBackground, stopBackground } from './background.js';
 import { mountDetail } from './detail.js';
@@ -47,6 +48,11 @@ const PRESET_GUARD_MS = 2000;
 const IDLE_MS = 1000;
 const TOP_GUARD_MS = 300;
 const LINE_MS = 500;
+// A finger that stays this long on a shape pad, without moving more than HOLD_SLOP LEDs, opens the pen for that pad.
+const HOLD_MS = 600;
+const HOLD_SLOP = 1;
+// The pad only starts to light up after this much of the hold, so an ordinary tap does not flicker.
+const HOLD_SHOW_MS = 100;
 const PEN_PROMPT = 'draw on the erae, then press the green pad';
 const CROSSING_TEXT = 'the line crosses itself: undo the last stroke or clear';
 
@@ -69,7 +75,7 @@ function loadSimShim() {
 
 /**
  * state: main's app state (read only here). els: { button, label, status, line,
- * lineText, press, banner, calibrate, calibrateReset, pressure, simLink }: the connect
+ * lineText, press, banner, calibrate, calibrateReset, padsReset, pressure, simLink }: the connect
  * button, its label, the status text, the slim line shown while connected, its
  * text, the off-drum press toggle, the page's top banner, hidden while an Erae is
  * in use, the calibrate and reset buttons, the text naming the pressure range, and
@@ -120,6 +126,15 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   let calibrationText = '';
   let calibrationImage = null;
   let presetGuardUntil = 0;
+  // The player's own outlines, pad index to { polygon, source }. The source is what
+  // solve() was given, so the selected pad can be found by identity, as for EXTRA_SHAPES.
+  const custom = Object.create(null);
+  const stored = loadPads(padCount);
+  for (const key of Object.keys(stored)) custom[key] = { polygon: stored[key], source: { kind: 'custom', polygon: stored[key] } };
+  // The pad the pen is drawing for, or -1 for the pen pad's own drawing.
+  let penPad = -1;
+  // The source of the last shape drawn with the pen, so its solve still starts the preset guard.
+  let drawnSource = null;
   let lastTouch = -Infinity;
   let topGuardUntil = 0;
   let lineAt = -Infinity;
@@ -173,31 +188,87 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     applyBend(performance.now());
   }
 
-  function enterPen() {
+  /** The prompt while drawing: the pen pad's own, or which button the drawing is for. */
+  const penPrompt = () => (penPad >= 0 ? `drawing for button ${penPad + 1}, then press the green pad` : PEN_PROMPT);
+
+  /** pad: the shape pad to draw for, or -1 from the pen pad. A pad's own outline, if any, starts on the canvas. */
+  function enterPen(pad = -1) {
     // Fingers already holding a fader, the strip or a press lose their claim, so nothing keeps moving under the pen.
     releaseAll();
     pen = new PenSession(link.zone.width, link.zone.height);
+    penPad = pad;
+    if (pad >= 0 && custom[pad]) pen.load(outlineToZone(custom[pad].polygon, link.zone.width, link.zone.height));
     refusedUntil = -1;
-    crossingShown = false;
+    crossingShown = pen.crossing;
     drawing.enter();
-    els.status.textContent = PEN_PROMPT;
+    drawing.preview(pen.preview());
+    els.status.textContent = crossingShown ? CROSSING_TEXT : penPrompt();
   }
 
   function leavePen() {
     pen = null;
+    penPad = -1;
     drawing.leave();
     els.status.textContent = lastStatus;
   }
 
   function submitPen() {
+    const pad = penPad;
+    // The outline loaded for this pad, untouched: nothing to redraw, so the pad's shape is simply chosen.
+    if (pad >= 0 && pen.loaded) {
+      leavePen();
+      selectShape(custom[pad].source);
+      els.status.textContent = `button ${pad + 1} kept its shape`;
+      return;
+    }
+    // Done on an empty canvas gives a pad back its own shape, or leaves an empty pad empty.
+    if (pad >= 0 && !pen.points.length) {
+      restorePad(pad);
+      return;
+    }
     const result = drawing.submit(pen.stroke());
     if (result.ok) {
+      drawnSource = state.source;
       leavePen();
+      if (pad >= 0) savePad(pad, result.polygon, state.source);
       return;
     }
     // Refused: stay in pen mode with the points kept, say why, and flash the border.
     refusedUntil = 0;
     els.status.textContent = result.error;
+  }
+
+  /** Writes every custom outline back, in the stored form. */
+  function persistPads() {
+    const out = Object.create(null);
+    for (const key of Object.keys(custom)) out[key] = custom[key].polygon;
+    savePads(out);
+  }
+
+  function savePad(pad, polygon, source) {
+    custom[pad] = { polygon: storedForm(polygon), source };
+    persistPads();
+    els.status.textContent = `saved to button ${pad + 1}`;
+  }
+
+  function restorePad(pad) {
+    delete custom[pad];
+    persistPads();
+    leavePen();
+    const own = padSource(pad);
+    if (own === null) {
+      els.status.textContent = `button ${pad + 1} left empty`;
+      return;
+    }
+    if (pad < presetIds.length) selectPreset(own);
+    else selectShape(own);
+    els.status.textContent = `button ${pad + 1} back to its own shape`;
+  }
+
+  /** What a pad holds before any drawing: a preset id, an extra shape's source, or null for an empty pad. */
+  function padSource(index) {
+    if (index < presetIds.length) return presetIds[index];
+    return EXTRA_SHAPES[index - presetIds.length].source;
   }
 
   /**
@@ -218,7 +289,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       }
       pen.clear();
       refusedUntil = -1;
-      els.status.textContent = PEN_PROMPT;
+      els.status.textContent = penPrompt();
     }
     showCrossing();
     drawing.preview(pen.preview());
@@ -227,7 +298,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   function showCrossing() {
     if (pen.crossing === crossingShown) return;
     crossingShown = pen.crossing;
-    els.status.textContent = crossingShown ? CROSSING_TEXT : PEN_PROMPT;
+    els.status.textContent = crossingShown ? CROSSING_TEXT : penPrompt();
   }
 
   function onFinger(f) {
@@ -235,6 +306,11 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     // A Release can arrive under another zone id, and a calibration must not keep a lifted finger.
     if (calibration && (f.zone === ZONE || f.action === ACTION_RELEASE)) {
       calibration.touch(f);
+      return;
+    }
+    // A Release under another zone id would leave a pad finger holding forever, and a hold opens the pen.
+    if (f.zone !== ZONE && f.action === ACTION_RELEASE && owners.get(f.id)?.kind === 'preset') {
+      onPadRelease(f.id, performance.now());
       return;
     }
     if (f.zone !== ZONE) return;
@@ -249,10 +325,20 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       return;
     }
     if (f.action === ACTION_CLICK) {
-      const t = target(u, f);
+      const t = target(u, f, now);
       if (t) owners.set(f.id, t);
+      if (t && t.kind === 'preset' && isEmptyPad(t.rect.index)) {
+        // An empty pad has nothing to select, so a touch on it goes straight to drawing.
+        enterPen(t.rect.index);
+        return;
+      }
     }
     const own = owners.get(f.id);
+    if (own && own.kind === 'preset') {
+      if (f.action === ACTION_RELEASE) onPadRelease(f.id, now);
+      else if (Math.hypot(f.x - own.x, f.y - own.y) > HOLD_SLOP) own.moved = true;
+      return;
+    }
     if (f.action === ACTION_RELEASE) {
       owners.delete(f.id);
       press.drop(f.id);
@@ -271,24 +357,56 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       if (!pressOn) return;
       press.set(f.id, f.z);
       applyBend(now);
-    } else if (f.action === ACTION_CLICK && own.kind === 'preset') {
-      choosePad(own.rect.index, now);
     } else if (f.action === ACTION_CLICK && own.kind === 'draw') {
       enterPen();
     }
   }
 
-  function choosePad(index, now) {
-    if (isSolving() || now < presetGuardUntil) return;
-    if (index < presetIds.length) selectPreset(presetIds[index]);
-    else selectShape(EXTRA_SHAPES[index - presetIds.length].source);
+  const isEmptyPad = (index) => padSource(index) === null && !custom[index];
+
+  /** A pad finger lifted. Unless its hold already opened the pen, that was a tap, which selects the pad's shape. */
+  function onPadRelease(id, now) {
+    const own = owners.get(id);
+    owners.delete(id);
+    if (own && !pen) choosePad(own.rect.index, now);
   }
 
-  function target(u, f) {
+  /**
+   * Opens the pen for the first pad held still for HOLD_MS. Fingers send nothing
+   * while they rest, so this runs every frame. enterPen() drops every finger's
+   * claim, so the held one cannot also select its shape when it lifts.
+   */
+  function checkHolds(now) {
+    for (const own of owners.values()) {
+      if (own.kind !== 'preset' || own.moved || now - own.at < HOLD_MS) continue;
+      enterPen(own.rect.index);
+      return;
+    }
+  }
+
+  /** The pad being held and how far through the hold, for the LEDs. A quick tap shows nothing. */
+  function holding(now) {
+    for (const own of owners.values()) {
+      if (own.kind !== 'preset' || own.moved) continue;
+      const progress = (now - own.at - HOLD_SHOW_MS) / (HOLD_MS - HOLD_SHOW_MS);
+      if (progress > 0) return { index: own.rect.index, progress: Math.min(1, progress) };
+    }
+    return null;
+  }
+
+  function choosePad(index, now) {
+    if (isSolving() || now < presetGuardUntil) return;
+    if (custom[index]) selectShape(custom[index].source);
+    else if (index < presetIds.length) selectPreset(presetIds[index]);
+    else if (padSource(index)) selectShape(padSource(index));
+  }
+
+  function target(u, f, now) {
     const r = u.faders.find((q) => contains(q, f.x, f.y));
     if (r) return { kind: 'fader', rect: r };
     const p = u.presets.find((q) => contains(q, f.x, f.y));
-    if (p) return { kind: 'preset', rect: p };
+    // Replayed sequencer touches land on pads too, so the guard after a drawn shape covers holds as well as taps.
+    if (p) return now < presetGuardUntil ? null : { kind: 'preset', rect: p, x: f.x, y: f.y, at: now, moved: false };
     if (u.draw && contains(u.draw, f.x, f.y)) return { kind: 'draw', rect: u.draw };
     if (u.tension && contains(u.tension, f.x, f.y)) return { kind: 'tension', rect: u.tension };
     if (contains(u.drum, f.x, f.y)) return onDrum(f, u.drum);
@@ -315,19 +433,30 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   const fraction = (input) => (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min));
 
   function selectedPad() {
+    // A pad's own outline wins over the preset under it, which is no longer what it plays.
+    for (const key of Object.keys(custom)) {
+      if (custom[key].source === state.source) return Number(key);
+    }
     const k = presetIds.indexOf(state.presetId);
-    if (k >= 0) return k;
-    const e = EXTRA_SHAPES.findIndex((s) => s.source === state.source);
-    return e >= 0 ? presetIds.length + e : -1;
+    if (k >= 0 && !custom[k]) return k;
+    const e = EXTRA_SHAPES.findIndex((s) => s.source && s.source === state.source);
+    return e >= 0 && !custom[presetIds.length + e] ? presetIds.length + e : -1;
   }
 
-  function paint(rgb, width) {
+  function paint(rgb, width, now) {
     const note = state.drum && state.freqs && !state.drawMode ? freqToNote(state.freqs[0]) : null;
+    const empty = new Set();
+    for (let k = 0; k < padCount; k++) {
+      if (isEmptyPad(k)) empty.add(k);
+    }
     paintControls(rgb, width, ui, {
       faders: { pitch: fraction(sliders.pitch), bright: fraction(sliders.bright), mallet: fraction(sliders.mallet) },
       note: note ? note.name + note.octave : '',
       selected: selectedPad(),
       tension,
+      custom: new Set(Object.keys(custom).map(Number)),
+      empty,
+      holding: holding(now),
     });
   }
 
@@ -399,6 +528,12 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     showPressure();
     if (calibration) stopCalibration('pressure reset to the default');
     else els.status.textContent = 'pressure reset to the default';
+  });
+  els.padsReset.addEventListener('click', () => {
+    if (!confirm('Forget the shapes drawn for the erae buttons and give every button its own shape back?')) return;
+    for (const key of Object.keys(custom)) delete custom[key];
+    forgetPads();
+    els.status.textContent = 'buttons reset to their own shapes';
   });
   showPressure();
   // With the simulator docked, the console's simulator link leads back out of it.
@@ -493,6 +628,8 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     let plan;
     const result = calibration ? calibration.tick(now) : null;
     if (result) finishCalibration(result);
+    // A pad held long enough opens the pen, which this same frame then draws.
+    if (!calibration && !pen) checkHolds(now);
     if (calibration) {
       showCalibration(now);
       if (!calibrationImage || calibrationImage.length !== width * height * 3) calibrationImage = new Uint8Array(width * height * 3);
@@ -518,7 +655,7 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
         rgb = raster.render(state.fieldBuf, struck ? state.strike.refAmp : 1);
         paintCue(rgb, width, u, now);
       }
-      paint(rgb, width);
+      paint(rgb, width, now);
       plan = playPlan(u, width, height);
     }
     leds.frame(now, rgb, width, height, plan, state.voices.length);
@@ -542,7 +679,10 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     drumChanged() {
       raster.reset();
       const src = state.source;
-      const drawn = src && (src.kind === 'custom' || src.kind === 'formula') && !EXTRA_SHAPES.some((s) => s.source === src);
+      // A shape chosen from a pad is not new, but one just drawn for a pad is.
+      const fromPad = EXTRA_SHAPES.some((s) => s.source === src) || Object.keys(custom).some((k) => custom[k].source === src);
+      const drawn = src && (src === drawnSource || ((src.kind === 'custom' || src.kind === 'formula') && !fromPad));
+      drawnSource = null;
       if (drawn) presetGuardUntil = performance.now() + PRESET_GUARD_MS;
       if (link.connected) raster.prepare(state.drum, link.zone.width, link.zone.height, layoutFor(link.zone.width, link.zone.height).drum);
     },

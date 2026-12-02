@@ -105,6 +105,10 @@ function surface() {
     note: note.name + note.octave,
     selected: 0,
     tension: -1,
+    custom: new Set(),
+    // The empty pad shows as it does on a fresh device.
+    empty: new Set(EXTRA_SHAPES.flatMap((s, k) => (s.source ? [] : [PRESETS.length + k]))),
+    holding: null,
   });
   // One path per colour keeps the page small: about 550 lit LEDs, a few dozen colours.
   const lift = (v) => Math.round(255 * (v / 255) ** 0.6);

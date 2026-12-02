@@ -822,6 +822,7 @@ function startErae(setupErae) {
       banner: els.statusBanner,
       calibrate: el('erae-calibrate'),
       calibrateReset: el('erae-calibrate-reset'),
+      padsReset: el('erae-pads-reset'),
       pressure: el('erae-pressure-text'),
       simLink: el('erae-sim-link'),
       detail: el('erae-detail'),
