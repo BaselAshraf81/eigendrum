@@ -25,6 +25,7 @@ import {
   modeNorms,
   nodeWeights,
   renderStrike,
+  ringSeconds,
   strikeAmplitudes,
   strikeHeadroom,
 } from '../audio/synth.js';
@@ -593,7 +594,9 @@ function ring({ amps, taus, kind, x = 0, y = 0, gain = 1, vel = 1, ratio = CONTA
     t0: null,
     // A soft hit moves the membrane less, so the colour scale follows vel.
     refAmp: (peak > 1e-9 ? peak : 1) / vel,
-    maxTau: Math.max(...taus),
+    // The same length renderStrike gives the sound, so the picture and the
+    // voice end together, muted or not.
+    ends: ringSeconds(freqs, amps, taus, audioCtx ? audioCtx.sampleRate : 48000),
   };
   state.view = 'struck';
   state.drive = driveProfile(amps);
@@ -867,7 +870,7 @@ function advanceField(now) {
 function advanceHidden(now) {
   if (state.drawMode || !state.drum) return;
   const { ringing } = advanceField(now);
-  if (ringing && state.strike.played > state.strike.maxTau * 3.2) endRing();
+  if (ringing && state.strike.played > state.strike.ends) endRing();
 }
 
 /** The ring-out is over: back to the resting view of the selected mode. */
@@ -891,7 +894,7 @@ function drawFrame(now) {
   if (state.drum) {
     const { refAmp, ringing, age } = advanceField(now);
     if (!els.mesh.checked) board.drawField(state.fieldBuf, refAmp);
-    if (ringing && state.strike.played > state.strike.maxTau * 3.2) endRing();
+    if (ringing && state.strike.played > state.strike.ends) endRing();
 
     if (els.mesh.checked) {
       // The red/blue displacement field and the mesh compete for attention, and

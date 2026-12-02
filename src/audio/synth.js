@@ -298,6 +298,40 @@ export function decayTimes(freqs, baseSeconds = 1.7, brightness = 0.5, refHz = 0
   return out;
 }
 
+// How far below its peak a voice must fall before it may stop: 1e-3 is 60 dB,
+// which is below what anyone hears over the rest of a mix.
+const INAUDIBLE = 1e-3;
+// A raised-cosine fade over the last few samples, so stopping at the threshold
+// cannot click even when the signal there is not exactly zero.
+const END_FADE_SECONDS = 0.04;
+// Only bounds memory: a 16 s mono Float32 voice at 48 kHz is about 3 MB.
+const MAX_SECONDS = 16;
+
+/**
+ * How long a strike sounds, in seconds, including the end fade.
+ *
+ * Each mode k decays as |a_k| exp(-t / tau_k), and the voice can never be louder
+ * than the sum of |a_k|, so the last mode to fall below INAUDIBLE times that sum
+ * sets the length. A fixed multiple of the longest tau used to stop the voice
+ * while the fundamental was still about 23 dB down, which you could hear as a
+ * cut. Gain scales every amplitude alike, so the length does not depend on it.
+ * Modes renderStrike drops (at or above Nyquist) count for nothing here either.
+ */
+export function ringSeconds(freqs, amps, taus, sampleRate = 48000) {
+  const heard = (k) => (freqs[k] > 0 && freqs[k] < sampleRate / 2 ? Math.abs(amps[k]) : 0);
+  let bound = 0;
+  for (let k = 0; k < amps.length; k++) bound += heard(k);
+  let last = 0;
+  if (bound > 0) {
+    for (let k = 0; k < amps.length; k++) {
+      const a = heard(k);
+      if (a <= INAUDIBLE * bound) continue;
+      last = Math.max(last, taus[k] * Math.log(a / (INAUDIBLE * bound)));
+    }
+  }
+  return Math.min(MAX_SECONDS, Math.max(0.25, last + END_FADE_SECONDS));
+}
+
 /**
  * Renders a strike into a mono Float32Array.
  *
@@ -323,8 +357,7 @@ export function renderStrike({
   gain = 1,
   onsetSeconds = 0,
 }) {
-  const longest = taus.length ? Math.max(...taus) : 0.3;
-  const seconds = Math.min(4.5, Math.max(0.25, duration ?? longest * 2.9));
+  const seconds = duration ?? ringSeconds(freqs, amps, taus, sampleRate);
   const length = Math.max(1, Math.floor(seconds * sampleRate));
   const out = new Float32Array(length);
 
@@ -379,10 +412,11 @@ export function renderStrike({
   // information the physics is trying to tell you.
   for (let n = 0; n < length; n++) out[n] = Math.tanh(out[n]);
 
-  // Short fade-out so truncation cannot click.
-  const fade = Math.min(length, Math.floor(0.012 * sampleRate));
+  // By the time the fade starts the voice is about 60 dB down, so this only
+  // smooths the last step to zero; a raised cosine has no corner at either end.
+  const fade = Math.min(length, Math.floor(END_FADE_SECONDS * sampleRate));
   for (let i = 0; i < fade; i++) {
-    out[length - fade + i] *= 1 - i / fade;
+    out[length - fade + i] *= 0.5 * (1 + Math.cos((Math.PI * i) / fade));
   }
   return out;
 }

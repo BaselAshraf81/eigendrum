@@ -20,6 +20,7 @@ import {
   modeNorms,
   nodeWeights,
   renderStrike,
+  ringSeconds,
   strikeAmplitudes,
   strikeHeadroom,
 } from '../src/audio/synth.js';
@@ -342,8 +343,7 @@ test('the fast recurrence renders exactly what the direct formula would', () => 
   const amps = Float64Array.from([0.42, -0.19, 0.08, -0.03]);
   const taus = Float64Array.from([1.1, 0.7, 0.45, 0.2]);
 
-  const longest = Math.max(...taus);
-  const seconds = Math.min(4.5, Math.max(0.25, longest * 2.9));
+  const seconds = ringSeconds(freqs, amps, taus, sampleRate);
   const length = Math.max(1, Math.floor(seconds * sampleRate));
   const expected = new Float32Array(length);
   for (let k = 0; k < freqs.length; k++) {
@@ -356,8 +356,8 @@ test('the fast recurrence renders exactly what the direct formula would', () => 
     }
   }
   for (let n = 0; n < length; n++) expected[n] = Math.tanh(expected[n]);
-  const fade = Math.min(length, Math.floor(0.012 * sampleRate));
-  for (let i = 0; i < fade; i++) expected[length - fade + i] *= 1 - i / fade;
+  const fade = Math.min(length, Math.floor(0.04 * sampleRate));
+  for (let i = 0; i < fade; i++) expected[length - fade + i] *= 0.5 * (1 + Math.cos((Math.PI * i) / fade));
 
   const got = renderStrike({ freqs, amps, taus, sampleRate, gain });
   assert.equal(got.length, expected.length);
