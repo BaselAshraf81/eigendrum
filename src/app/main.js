@@ -35,11 +35,31 @@ import {
   rightIsoscelesTriangleSpectrum,
 } from '../math/analytic.js';
 
-const MODES = 16;
-// Accuracy against the exact answers is around half a percent here, far finer
-// than the ear can hear, and it keeps the solve fast enough that drawing a shape
-// feels immediate.
-const TARGET_NODES = 2200;
+// 16 modes at 2200 nodes: accuracy against the exact answers is around half a
+// percent, far finer than the ear can hear, and the solve is fast enough that
+// drawing a shape feels immediate. The home page always uses this. Only the Erae
+// page's detail slider asks for more modes on a finer mesh, through setDetail().
+const STANDARD_DETAIL = Object.freeze({ modes: 16, nodes: 2200 });
+let currentDetail = STANDARD_DETAIL;
+// A detail step asked for while a solve was running, applied when it finishes.
+let wantedDetail = null;
+/** Mode count and node budget for every solve. */
+function detail() {
+  return currentDetail;
+}
+/** Asks for another detail step and re-solves the current drum with it. */
+function setDetail(step) {
+  wantedDetail = { modes: step.modes, nodes: step.nodes };
+  if (els.solving.hidden) applyDetail();
+}
+function applyDetail() {
+  const next = wantedDetail;
+  wantedDetail = null;
+  if (!next || (next.modes === currentDetail.modes && next.nodes === currentDetail.nodes)) return;
+  currentDetail = next;
+  const source = state.solvedSource || state.source;
+  if (source) solve(source, { keepNotice: true });
+}
 const MAX_VOICES = 6;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -289,10 +309,12 @@ worker.onmessage = (event) => {
   if (msg.type === 'error') {
     setSolving(false);
     showNotice(msg.message);
+    applyDetail();
     return;
   }
   setSolving(false);
   onSolved(msg);
+  applyDetail();
 };
 
 /** Sends a shape to the worker. Returns false if there was nothing solvable. */
@@ -329,8 +351,8 @@ function solve(source, { keepNotice = false } = {}) {
     id: state.requestId,
     polygon,
     align,
-    modes: MODES,
-    targetNodes: TARGET_NODES,
+    modes: detail().modes,
+    targetNodes: detail().nodes,
   });
 
   // For a Kac drum, solve its partner too. The pair's whole claim is that the two
@@ -345,8 +367,8 @@ function solve(source, { keepNotice = false } = {}) {
       id: state.partnerReqId,
       polygon: otherShape.polygon,
       align: otherShape.align,
-      modes: MODES,
-      targetNodes: TARGET_NODES,
+      modes: detail().modes,
+      targetNodes: detail().nodes,
     });
   } else {
     state.partnerReqId = 0;
@@ -360,6 +382,8 @@ function solve(source, { keepNotice = false } = {}) {
 
 function onSolved(msg) {
   state.drum = { mesh: msg.mesh, modes: msg.modes, eigenvalues: msg.eigenvalues };
+  // What the detail slider re-solves: the drum on screen, not a shape that was refused.
+  state.solvedSource = state.source;
   state.diagnostics = msg.diagnostics;
   state.weights = nodeWeights(msg.mesh);
   state.norms = modeNorms(msg.mesh, msg.modes, state.weights);
@@ -800,6 +824,8 @@ function startErae(setupErae) {
       calibrateReset: el('erae-calibrate-reset'),
       pressure: el('erae-pressure-text'),
       simLink: el('erae-sim-link'),
+      detail: el('erae-detail'),
+      detailOut: el('erae-detail-out'),
     },
     strike,
     containsPoint: (x, y) => board.containsShapePoint(x, y),
@@ -809,6 +835,7 @@ function startErae(setupErae) {
     selectPreset: choosePreset,
     selectShape: chooseShape,
     isSolving: () => !els.solving.hidden,
+    setDetail,
     setBend,
     advance: advanceHidden,
     drawing: {
@@ -1573,8 +1600,9 @@ desktopLayoutQuery.addEventListener('change', positionPromoToast);
 /**
  * Keys play modes directly, matching the row numbers shown in the index: 1
  * through 9 on either the top row or the numpad for modes 1-9, then Q W E R T Y
- * U continue the same row of the keyboard for modes 10-16 (MODES tops out at 16,
- * so this reaches exactly the last one without needing two more rows). Ignored
+ * U continue the same row of the keyboard for modes 10-16. Standard detail solves
+ * 16 modes, so this reaches exactly the last one; the Erae page's finer steps add
+ * modes that are played from their rows, not from keys. Ignored
  * while typing into a text field (the equation box) or while tracing.
  */
 const MODE_KEYCODES = [

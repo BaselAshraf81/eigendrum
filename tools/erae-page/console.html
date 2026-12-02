@@ -31,6 +31,12 @@
         <button type="button" id="erae-calibrate" class="chip chip-tiny" aria-describedby="erae-status">calibrate</button>
         <button type="button" id="erae-calibrate-reset" class="chip chip-tiny" aria-label="reset pressure calibration">reset</button>
       </div>
+      <!-- More modes on a finer mesh, for a slower solve. Changing it re-solves the drum. -->
+      <div class="console-group console-detail">
+        <label class="console-label" for="erae-detail">detail</label>
+        <input type="range" id="erae-detail" min="0" max="2" step="1" value="0" autocomplete="off" aria-describedby="erae-detail-out" />
+        <output class="console-datum" id="erae-detail-out" for="erae-detail">standard, 16 modes</output>
+      </div>
       <label class="console-group console-toggle">
         <input type="checkbox" id="erae-press" checked />
         <span>pressing off the drum bends pitch</span>

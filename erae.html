@@ -346,6 +346,12 @@
         <button type="button" id="erae-calibrate" class="chip chip-tiny" aria-describedby="erae-status">calibrate</button>
         <button type="button" id="erae-calibrate-reset" class="chip chip-tiny" aria-label="reset pressure calibration">reset</button>
       </div>
+      <!-- More modes on a finer mesh, for a slower solve. Changing it re-solves the drum. -->
+      <div class="console-group console-detail">
+        <label class="console-label" for="erae-detail">detail</label>
+        <input type="range" id="erae-detail" min="0" max="2" step="1" value="0" autocomplete="off" aria-describedby="erae-detail-out" />
+        <output class="console-datum" id="erae-detail-out" for="erae-detail">standard, 16 modes</output>
+      </div>
       <label class="console-group console-toggle">
         <input type="checkbox" id="erae-press" checked />
         <span>pressing off the drum bends pitch</span>
@@ -586,6 +592,11 @@
         Calibrate pressure on first use, or after changing the Erae's skin: press lightly
         and hold for 3 seconds, then hard for 3 seconds. The two readings are kept in this
         browser only, and <b>reset</b> forgets them.
+      </p>
+      <p>
+        More <b>detail</b> gives up to 32 modes on a finer mesh. It adds a little brightness
+        to the attack of low notes, and the drum takes longer to solve: about 2 seconds at
+        fine and 6 at finest, against half a second at standard.
       </p>
       <p>
         If it does not connect, the status says why. <b>erae not found</b>: check the cable

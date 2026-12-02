@@ -22,6 +22,7 @@ import { CUE_MS, paintMalletCue } from './cue.js';
 import { EXTRA_SHAPES } from './shapes.js';
 import { freqToNote } from '../../audio/notes.js';
 import { startBackground, stopBackground } from './background.js';
+import { mountDetail } from './detail.js';
 
 // A page whose frame loop has been silent this long is hidden, minimised or covered, whatever document.hidden says.
 const FRAME_STALE_MS = 120;
@@ -72,7 +73,8 @@ function loadSimShim() {
  * button, its label, the status text, the slim line shown while connected, its
  * text, the off-drum press toggle, the page's top banner, hidden while an Erae is
  * in use, the calibrate and reset buttons, the text naming the pressure range, and
- * the console's link to the simulator.
+ * the console's link to the simulator, and detail and detailOut: the detail slider
+ * and its readout, wired to setDetail({ modes, nodes }) from main.
  * strike(x, y, vel) is the mouse strike path, containsPoint tells whether a drum
  * coordinate lies inside the outline, ensureAudio unlocks sound on a click.
  * sliders: { pitch, bright, mallet } range inputs. presetIds lists the presets in
@@ -86,7 +88,9 @@ function loadSimShim() {
  * submit(points) runs the same conversion and solve as a mouse stroke and returns
  * { ok, error }. Points are in the stroke space of the on-screen draw mode.
  */
-export function setupErae({ state, els, strike, containsPoint, ensureAudio, sliders, presetIds, selectPreset, selectShape, isSolving, setBend, advance, drawing }) {
+export function setupErae({ state, els, strike, containsPoint, ensureAudio, sliders, presetIds, selectPreset, selectShape, isSolving, setDetail, setBend, advance, drawing }) {
+  // The detail slider works with or without an Erae connected.
+  mountDetail(els.detail, els.detailOut, setDetail);
   const raster = new EraeRaster();
   const leds = new LedStream((x, y, w, h, rgb) => link.send(x, y, w, h, rgb));
   const press = new PressTracker();
