@@ -335,6 +335,22 @@ export function ringSeconds(freqs, amps, taus, sampleRate = 48000) {
   return Math.min(MAX_SECONDS, Math.max(0.25, last + END_FADE_SECONDS));
 }
 
+/** Where `limit` stops being the identity. */
+export const LIMITER_KNEE = 0.9;
+
+/**
+ * The renderer's limiter: exactly x up to LIMITER_KNEE in magnitude, so a signal
+ * below it gains no harmonics at all. Above the knee a tanh segment carries it
+ * towards 1, which it reaches only asymptotically, joining with slope 1 so the
+ * curve has no corner. Only an overload is ever shaped.
+ */
+export function limit(x) {
+  const a = Math.abs(x);
+  if (a <= LIMITER_KNEE) return x;
+  const room = 1 - LIMITER_KNEE;
+  return Math.sign(x) * (LIMITER_KNEE + room * Math.tanh((a - LIMITER_KNEE) / room));
+}
+
 /**
  * Renders a strike into a mono Float32Array.
  *
@@ -342,11 +358,10 @@ export function ringSeconds(freqs, amps, taus, sampleRate = 48000) {
  * moving, so each mode starts at zero displacement - hence sine rather than
  * cosine, and no click at onset.
  *
- * `gain` is the caller's job to set so the sum lands near full scale. The tanh
- * below is a safety net and nothing more: it used to be doing real work, because
- * a fixed gain of 3.2 drove sixteen modes to a pre-limiter peak of about 11, and
- * two thirds of the first 300 ms of every strike came out of the limiter hard
- * clipped. See `strikeHeadroom`.
+ * `gain` is the caller's job to set so the sum lands near full scale. The output
+ * then goes through `limit`, which is exactly the identity up to LIMITER_KNEE, so
+ * a normally scaled strike is rendered bit for bit linear and only a rare
+ * overload is shaped. See `strikeHeadroom`.
  *
  * `onsetSeconds` is the mallet contact time, 1 / (contactRatio * refHz). 0 keeps
  * the ideal impulse.
@@ -410,10 +425,13 @@ export function renderStrike({
   const ramp = Math.min(length, Math.floor(onsetSeconds * sampleRate));
   for (let n = 0; n < ramp; n++) out[n] *= 0.5 * (1 - Math.cos((Math.PI * n) / ramp));
 
-  // Soft limiter rather than peak normalisation: a strike near the rim really is
+  // A limiter rather than peak normalisation: a strike near the rim really is
   // quieter than one in the middle, and flattening that would throw away
-  // information the physics is trying to tell you.
-  for (let n = 0; n < length; n++) out[n] = Math.tanh(out[n]);
+  // information the physics is trying to tell you. It used to be Math.tanh, which
+  // bends the curve at every level, not only near full scale: at a peak of 0.42 a
+  // lone mode came out with a third harmonic 41 dB down, and a strike's partials
+  // intermodulated into lines that are not modes of the drum.
+  for (let n = 0; n < length; n++) out[n] = limit(out[n]);
 
   // By the time the fade starts the voice is about 60 dB down, so this only
   // smooths the last step to zero; a raised cosine has no corner at either end.

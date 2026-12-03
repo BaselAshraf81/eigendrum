@@ -17,6 +17,8 @@ import {
   encodeWav,
   fieldAtTime,
   frequencies,
+  limit,
+  LIMITER_KNEE,
   modeNorms,
   nodeWeights,
   renderStrike,
@@ -186,12 +188,14 @@ test('what you hear rolls off with frequency instead of being flat', () => {
   }
 });
 
-test('a physically scaled strike never reaches the soft limiter', () => {
+test("a physically scaled strike stays below the limiter's knee, so it renders linear", () => {
   // The old default of gain = 3.2 drove the summed modes to a pre-limiter peak of
   // about 11, so two thirds of the first 300 ms came out of tanh hard clipped -
   // audible distortion manufactured by the renderer. The pre-existing clipping
   // test could not see it, because it only measured the limiter's own output,
-  // which is inside [-1, 1] by construction. This measures the input.
+  // which is inside [-1, 1] by construction. This measures the input, and the
+  // limiter is exactly the identity below its knee, so a strike under the knee
+  // gains no harmonics at all.
   const { mesh, modes, eigenvalues } = solveDrum(regularPolygon(256, 1), {
     modes: 14,
     targetNodes: 2200,
@@ -226,18 +230,21 @@ test('a physically scaled strike never reaches the soft limiter', () => {
     }
     peak = Math.max(peak, Math.abs(v));
   }
-  assert.ok(peak <= 0.9, `pre-limiter peak was ${peak}; tanh would be distorting`);
+  assert.ok(peak <= LIMITER_KNEE, `pre-limiter peak was ${peak}; the limiter would be shaping it`);
+  for (const v of [0, 0.1, -0.45, peak, -peak, LIMITER_KNEE]) {
+    assert.equal(limit(v), v, `the limiter must pass ${v} through unchanged`);
+  }
   assert.ok(peak > 0.1, `pre-limiter peak was only ${peak}; the strike would be inaudible`);
 });
 
 test('overlapping voices can exceed full scale even though a single strike never does', () => {
   // main.js caps a fast series of taps at MAX_VOICES = 6, each independently
-  // scaled so its OWN peak sits near TARGET_PEAK = 0.72 and tanh-limited on its
+  // scaled so its OWN peak sits near TARGET_PEAK = 0.72 and limited on its
   // own. Nothing in that per-voice math looks at what else is ringing, so voices
   // simply sum at the destination. This reproduces that summation directly - no
   // AudioContext needed, since it is pure arithmetic - to pin the fact that
   // motivates routing every voice through one shared limiter (`masterBus` in
-  // main.js) rather than trusting the per-voice tanh alone.
+  // main.js) rather than trusting the per-voice limiter alone.
   // Unit area, because main.js always normalises before solving. A radius-1 disk
   // has area pi, so now that the pitch follows the shape it would sound about a
   // fifth lower than anything the app can actually produce, and whether six taps
@@ -328,7 +335,11 @@ test('a rendered strike is finite, audible, and never clips', () => {
     peak = Math.max(peak, Math.abs(v));
   }
   assert.ok(peak > 0.05, `expected an audible signal, peak was ${peak}`);
-  assert.ok(peak <= 1, `soft limiter should keep it inside range, got ${peak}`);
+  assert.ok(peak <= 1, `the limiter should keep it inside range, got ${peak}`);
+  // Above the knee the limiter bends smoothly towards 1 without reaching it.
+  for (const v of [0.95, 1.2, 1.5]) {
+    assert.ok(limit(v) > LIMITER_KNEE && limit(v) < 1 && limit(-v) === -limit(v), `limit(${v}) = ${limit(v)}`);
+  }
   assert.ok(Math.abs(samples[0]) < 1e-6, 'a struck membrane starts at rest, so no click');
 });
 
@@ -355,7 +366,7 @@ test('the fast recurrence renders exactly what the direct formula would', () => 
       expected[n] += a * Math.sin(2 * Math.PI * freqs[k] * t) * Math.exp(-t / tau);
     }
   }
-  for (let n = 0; n < length; n++) expected[n] = Math.tanh(expected[n]);
+  for (let n = 0; n < length; n++) expected[n] = limit(expected[n]);
   const fade = Math.min(length, Math.floor(0.04 * sampleRate));
   for (let i = 0; i < fade; i++) expected[length - fade + i] *= 0.5 * (1 + Math.cos((Math.PI * i) / fade));
 

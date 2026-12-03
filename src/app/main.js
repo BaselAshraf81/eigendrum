@@ -478,13 +478,13 @@ let masterBus = null;
 /**
  * One shared limiter that every voice routes through before the destination.
  *
- * `renderStrike`'s tanh is a safety net for a single voice, evaluated before
- * that voice is ever mixed with another. Overlapping strikes - a fast series of
+ * `renderStrike`'s limiter is a safety net for a single voice, evaluated before
+ * that voice is ever mixed with another, and it is the identity below its knee. Overlapping strikes - a fast series of
  * taps, several drums ringing in the demo, or just two hits close together -
  * sum *after* that, straight at ctx.destination, which has no limiter of its
  * own: the browser just hard-clamps to [-1, 1]. Measured with real strike
  * cadences, six overlapping voices reach a destination peak of 1.0-1.7, so this
- * was actually clipping, and hard-clamping is worse than tanh's soft knee - it
+ * was actually clipping, and hard-clamping is worse than a soft knee - it
  * is a flat ceiling rather than a curve, which is where the harshness came from.
  *
  * The threshold sits at -1 dB, just under full scale, so an ordinary single
@@ -561,8 +561,10 @@ function contactRatio(value = Number(els.mallet.value)) {
   return Math.exp(Math.log(from) + t * (Math.log(to) - Math.log(from)));
 }
 
-// Where the hardest strike on this drum should land. Well under 1 so the tanh in
-// renderStrike stays a safety net rather than a distortion stage.
+// Where the hardest strike on this drum should land, taken at the fundamental's
+// peak. Under renderStrike's limiter knee (0.9), so a strike is rendered linear;
+// measured over every node at the hardest mallet, a lobed outline can still reach
+// about 0.9, and only that rare overload is shaped.
 const TARGET_PEAK = 0.72;
 
 /**
@@ -764,9 +766,8 @@ function playModeAlone(i) {
   if (!state.muted) ensureAudio();
   const amps = new Float64Array(freqs.length);
   amps[i] = 1;
-  // A lone sinusoid needs far less gain than a strike to reach the same level, and
-  // keeping it clear of the soft limiter leaves it a pure tone rather than a
-  // limiter-coloured one.
+  // A lone sinusoid needs far less gain than a strike to reach the same level.
+  // Its peak sits well under the limiter's knee, so it renders as a pure tone.
   ring({ amps, taus: decayTimes(freqs, ringBase(), RING_BALANCE, referenceHz()), kind: 'mode', gain: 0.45 });
   setSelected(els.spectrum, i);
   showModeReadout(i, true);
