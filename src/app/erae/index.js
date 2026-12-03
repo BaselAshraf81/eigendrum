@@ -14,7 +14,7 @@ import { EraeLink, ZONE, unavailableReason } from './link.js';
 import { EraeRaster } from './raster.js';
 import { layout, contains } from './layout.js';
 import { paintControls } from './controls.js';
-import { PenSession, outlineToZone, paintPen } from './pen.js';
+import { PenSession, outlineToZone, paintPen, stretchToFill } from './pen.js';
 import { LedStream } from './leds.js';
 import { MARGIN, PressTracker, outlineDistance } from './press.js';
 import { Calibration, DEFAULT_PRESSURE, forgetPressure, loadPressure, normalisePressure, paintCalibration, savePressure } from './calibrate.js';
@@ -53,6 +53,7 @@ const HOLD_MS = 3000;
 const HOLD_SLOP = 1;
 // The pad only starts to light up after this much of the hold, so an ordinary tap does not flicker.
 const HOLD_SHOW_MS = 300;
+const STRETCH_KEY = 'eigendrum-erae-stretch';
 const PEN_PROMPT = 'draw on the erae, then press the green pad';
 const CROSSING_TEXT = 'the line crosses itself: undo the last stroke or clear';
 
@@ -75,9 +76,9 @@ function loadSimShim() {
 
 /**
  * state: main's app state (read only here). els: { button, label, status, line,
- * lineText, press, banner, calibrate, calibrateReset, padsReset, pressure, simLink }: the connect
+ * lineText, press, stretch, banner, calibrate, calibrateReset, padsReset, pressure, simLink }: the connect
  * button, its label, the status text, the slim line shown while connected, its
- * text, the off-drum press toggle, the page's top banner, hidden while an Erae is
+ * text, the off-drum press toggle, the stretch to fill toggle, the page's top banner, hidden while an Erae is
  * in use, the calibrate and reset buttons, the text naming the pressure range, and
  * the console's link to the simulator, and detail and detailOut: the detail slider
  * and its readout, wired to setDetail({ modes, nodes }) from main.
@@ -112,6 +113,13 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   let bent = false;
   let bentFactor = 1;
   let pressOn = true;
+  // Stretch to fill, off unless the player turned it on in this browser.
+  let stretchOn = false;
+  try {
+    stretchOn = localStorage.getItem(STRETCH_KEY) === '1';
+  } catch {
+    // storage refused, so it stays off
+  }
   let pen = null;
   // The red border timer and the mallet cue timer: -1 off, 0 waiting for the first frame to stamp it.
   let refusedUntil = -1;
@@ -228,7 +236,8 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
       restorePad(pad);
       return;
     }
-    const result = drawing.submit(pen.stroke());
+    // Stretch to fill applies to an Erae pen drawing only, never to presets, formulas, links or mouse strokes.
+    const result = drawing.submit(stretchOn ? stretchToFill(pen.stroke(), pen.region) : pen.stroke());
     if (result.ok) {
       drawnSource = state.source;
       leavePen();
@@ -485,6 +494,18 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
     press.clear();
     applyBend(performance.now());
   });
+
+  if (els.stretch) {
+    els.stretch.checked = stretchOn;
+    els.stretch.addEventListener('change', () => {
+      stretchOn = els.stretch.checked;
+      try {
+        localStorage.setItem(STRETCH_KEY, stretchOn ? '1' : '0');
+      } catch {
+        // kept for this visit only
+      }
+    });
+  }
 
   function showPressure() {
     els.pressure.textContent = `light ${pressure.light.toFixed(2)}, hard ${pressure.hard.toFixed(2)}`;

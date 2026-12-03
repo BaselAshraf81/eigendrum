@@ -820,6 +820,7 @@ function startErae(setupErae) {
       line: el('erae-line'),
       lineText: el('erae-line-text'),
       press: el('erae-press'),
+      stretch: el('erae-stretch'),
       banner: els.statusBanner,
       calibrate: el('erae-calibrate'),
       calibrateReset: el('erae-calibrate-reset'),

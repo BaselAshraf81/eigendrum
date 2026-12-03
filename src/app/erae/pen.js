@@ -85,6 +85,24 @@ export function outlineToZone(polygon, region) {
   return out;
 }
 
+/**
+ * Stretch to fill, the console's opt-in: scales stroke-space points separately in
+ * x and y so their bounding box fills the canvas region, whose stroke-space extent
+ * is width / height across and 2 up. This changes the shape, so the sound.
+ */
+export function stretchToFill(points, region) {
+  if (points.length < 3) return points.slice();
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const spanX = Math.max(...xs) - minX;
+  const spanY = Math.max(...ys) - minY;
+  if (!(spanX > 0) || !(spanY > 0)) return points.slice();
+  const halfX = region.w / region.h;
+  return points.map((p) => ({ x: -halfX + ((p.x - minX) / spanX) * 2 * halfX, y: -1 + ((p.y - minY) / spanY) * 2 }));
+}
+
 /** Calls plot(i, j) for every LED cell the segment touches, stepping at half an LED. */
 export function lineLeds(x0, y0, x1, y1, plot) {
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2));
