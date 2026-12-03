@@ -7,8 +7,8 @@
  * Around the drum sit faders, preset pads, a pen pad and a tension strip
  * (layout.js). A finger belongs to whatever it first touched until it lifts, so
  * a fader can be dragged across the drum without striking it, and a strike that
- * slides off the drum cannot drag a fader. The pen pad hands the whole surface
- * to one finger tracing a new outline (pen.js).
+ * slides off the drum cannot drag a fader. The pen pad hands the surface to one
+ * finger tracing a new outline inside the drum region (pen.js).
  */
 import { EraeLink, ZONE, unavailableReason } from './link.js';
 import { EraeRaster } from './raster.js';
@@ -195,9 +195,11 @@ export function setupErae({ state, els, strike, containsPoint, ensureAudio, slid
   function enterPen(pad = -1) {
     // Fingers already holding a fader, the strip or a press lose their claim, so nothing keeps moving under the pen.
     releaseAll();
-    pen = new PenSession(link.zone.width, link.zone.height);
+    // The canvas is the drum region, so a drawing plays back at the size and place it was drawn.
+    const { width, height } = link.zone;
+    pen = new PenSession(width, height, layoutFor(width, height).drum);
     penPad = pad;
-    if (pad >= 0 && custom[pad]) pen.load(outlineToZone(custom[pad].polygon, link.zone.width, link.zone.height));
+    if (pad >= 0 && custom[pad]) pen.load(outlineToZone(custom[pad].polygon, pen.region));
     refusedUntil = -1;
     crossingShown = pen.crossing;
     drawing.enter();

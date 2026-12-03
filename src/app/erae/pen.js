@@ -32,8 +32,8 @@ const SILENT_MS = 500;
 // The Erae's sequencer replays recorded taps while you draw. A tap barely moves, so a
 // new touch only joins the outline once it has travelled this far in total, in LEDs.
 const TAP_TRAVEL = 1;
-// A loaded outline keeps this many LEDs clear of each edge, past the border and the pads.
-const LOAD_MARGIN = 3;
+// A loaded outline keeps this many LEDs clear of each edge of the canvas, past its frame.
+const LOAD_MARGIN = 1.5;
 const LOAD_STEP = 0.3;
 
 const ACTION_CLICK = 0;
@@ -58,20 +58,23 @@ export function toStrokeSpace(x, y, width, height) {
 }
 
 /**
- * A saved outline back onto the canvas, in zone units: centred, scaled to fill most
- * of the zone clear of the border and the pads, and filled in with points a little
- * over MIN_STEP apart, so smoothing treats it like a finger's trace. Its size does
- * not matter, as an outline is normalised to unit area before it is solved.
+ * A saved outline back onto the canvas, in zone units: centred in the canvas
+ * region { x, y, w, h }, scaled by one factor to fill it clear of the frame, as the
+ * drum is shown, and filled in with points a little over MIN_STEP apart, so
+ * smoothing treats it like a finger's trace. Its size does not matter for the
+ * sound, as an outline is normalised to unit area before it is solved.
  */
-export function outlineToZone(polygon, width, height) {
+export function outlineToZone(polygon, region) {
   const xs = polygon.map((p) => p.x);
   const ys = polygon.map((p) => p.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   const spanX = Math.max(...xs) - minX;
   const spanY = Math.max(...ys) - minY;
-  const scale = 0.8 * Math.min((width - 2 * LOAD_MARGIN) / spanX, (height - 2 * LOAD_MARGIN) / spanY);
-  const place = (p) => ({ x: width / 2 + (p.x - minX - spanX / 2) * scale, y: height / 2 + (p.y - minY - spanY / 2) * scale });
+  const scale = Math.min((region.w - 2 * LOAD_MARGIN) / spanX, (region.h - 2 * LOAD_MARGIN) / spanY);
+  const midX = region.x + region.w / 2;
+  const midY = region.y + region.h / 2;
+  const place = (p) => ({ x: midX + (p.x - minX - spanX / 2) * scale, y: midY + (p.y - minY - spanY / 2) * scale });
   const out = [];
   for (let k = 0; k < polygon.length; k++) {
     const a = place(polygon[k]);
@@ -142,9 +145,14 @@ export function smoothClosed(points, window = SMOOTH_WINDOW) {
  * no join. Each touch that does draw is a stroke, and undo takes off the last one.
  */
 export class PenSession {
-  constructor(width, height) {
+  /**
+   * region { x, y, w, h } is the canvas: the part of the zone the drum is shown in,
+   * so a drawing plays back where it was drawn. Points outside it are clamped to it.
+   */
+  constructor(width, height, region = { x: 0, y: 0, w: width, h: height }) {
     this.width = width;
     this.height = height;
+    this.region = region;
     this.pads = penPads(width);
     this.points = [];
     // Indices of the points that start a new touch, so the trail can show the join.
@@ -215,7 +223,9 @@ export class PenSession {
     this.pending = null;
   }
   add(x, y) {
-    const p = { x: Math.min(this.width, Math.max(0, x)), y: Math.min(this.height, Math.max(0, y)) };
+    const r = this.region;
+    // Clamped to the centres of the canvas's edge LEDs, so a point off the canvas lands on its frame.
+    const p = { x: Math.min(r.x + r.w - 0.5, Math.max(r.x + 0.5, x)), y: Math.min(r.y + r.h - 0.5, Math.max(r.y + 0.5, y)) };
     const last = this.points[this.points.length - 1];
     if (last && Math.hypot(p.x - last.x, p.y - last.y) < MIN_STEP) {
       this.fresh = false;
@@ -245,33 +255,43 @@ export class PenSession {
     this.strokes = [];
     this.crossing = false;
   }
+  /** A zone point in stroke space, measured within the canvas region. */
+  toStroke(p) {
+    const r = this.region;
+    return toStrokeSpace(p.x - r.x, p.y - r.y, r.w, r.h);
+  }
   /** The smoothed outline in the stroke space the page's draw mode uses. */
   stroke() {
-    return smoothClosed(this.points).map((p) => toStrokeSpace(p.x, p.y, this.width, this.height));
+    return smoothClosed(this.points).map((p) => this.toStroke(p));
   }
   /** The raw points in stroke space, for the preview on the page. */
   preview() {
-    return this.points.map((p) => toStrokeSpace(p.x, p.y, this.width, this.height));
+    return this.points.map((p) => this.toStroke(p));
   }
 }
 /**
- * The drawing canvas: dim dots across the whole zone, a border, the trail so far,
- * and the clear, undo and done pads. The border goes red while an outline is being refused,
- * and amber while the line crosses itself.
+ * The drawing canvas: dim dots across the drum region, a dim frame on its edges,
+ * the trail so far, and the clear, undo and done pads. The frame goes red while an
+ * outline is being refused, and amber while the line crosses itself.
  */
 export function paintPen(rgb, width, height, session, refused) {
   rgb.fill(0);
-  for (let j = 0; j < height; j++) {
-    for (let i = 0; i < width; i++) put(rgb, width, i, j, DOT);
+  const r = session.region;
+  const x0 = Math.max(0, Math.floor(r.x));
+  const y0 = Math.max(0, Math.floor(r.y));
+  const x1 = Math.min(width, Math.ceil(r.x + r.w)) - 1;
+  const y1 = Math.min(height, Math.ceil(r.y + r.h)) - 1;
+  for (let j = y0; j <= y1; j++) {
+    for (let i = x0; i <= x1; i++) put(rgb, width, i, j, DOT);
   }
   const edge = refused ? BORDER_ERROR : session.crossing ? BORDER_CROSSING : BORDER;
-  for (let i = 0; i < width; i++) {
-    put(rgb, width, i, 0, edge);
-    put(rgb, width, i, height - 1, edge);
+  for (let i = x0; i <= x1; i++) {
+    put(rgb, width, i, y0, edge);
+    put(rgb, width, i, y1, edge);
   }
-  for (let j = 0; j < height; j++) {
-    put(rgb, width, 0, j, edge);
-    put(rgb, width, width - 1, j, edge);
+  for (let j = y0; j <= y1; j++) {
+    put(rgb, width, x0, j, edge);
+    put(rgb, width, x1, j, edge);
   }
   const points = session.points;
   // Joins first, so the end of one touch and the start of the next stay bright over them.

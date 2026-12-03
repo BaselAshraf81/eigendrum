@@ -33,11 +33,16 @@ export const FADERS = ['pitch', 'bright', 'mallet'];
 
 export const contains = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
-/** The pads of the drawing canvas along the bottom edge: clear at the left, undo in the middle, done at the right. */
+/**
+ * The pads of the drawing canvas along the bottom edge: clear and then undo in the
+ * left columns, done at the right, all outside the drum, which is the canvas. A zone
+ * too narrow for controls is all drum, so undo sits in the middle of it there.
+ */
 export function penPads(width) {
+  const sides = width >= MIN_WIDTH_FOR_CONTROLS;
   return {
     clear: { x: 0, y: 0, w: PEN_W, h: PAD },
-    undo: { x: Math.floor((width - PEN_W) / 2), y: 0, w: PEN_W, h: PAD },
+    undo: { x: sides ? PEN_W + 1 : Math.floor((width - PEN_W) / 2), y: 0, w: PEN_W, h: PAD },
     done: { x: width - PEN_W, y: 0, w: PEN_W, h: PAD },
   };
 }
