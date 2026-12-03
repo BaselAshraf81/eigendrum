@@ -25,3 +25,27 @@ export function mountDetail(input, output, setDetail) {
   const restored = show();
   if (restored !== DETAIL_STEPS[0]) setDetail(restored);
 }
+
+/** The overtones slider's readout: 0.5 is the home page's balance. */
+function overtonesText(balance) {
+  if (Math.abs(balance - 0.5) < 1e-9) return 'standard, 0.50';
+  return `${balance < 0.5 ? 'duller, high modes die faster' : 'brighter, high modes ring longer'}, ${balance.toFixed(2)}`;
+}
+
+/**
+ * Wires the overtones range input (0 to 100) and its output to setOvertones(balance),
+ * the balance between decayTimes' mass and stiffness damping terms, 0 to 1.
+ */
+export function mountOvertones(input, output, setOvertones) {
+  if (!input) return;
+  const show = () => {
+    const balance = Number(input.value) / 100;
+    const text = overtonesText(balance);
+    if (output) output.textContent = text;
+    input.setAttribute('aria-valuetext', text);
+    return balance;
+  };
+  input.addEventListener('input', () => setOvertones(show()));
+  // A reload can restore the slider's last position, so follow it.
+  setOvertones(show());
+}

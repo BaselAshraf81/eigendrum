@@ -356,6 +356,13 @@
         <input type="range" id="erae-detail" min="0" max="2" step="1" value="0" autocomplete="off" aria-describedby="erae-detail-out" />
         <output class="console-datum" id="erae-detail-out" for="erae-detail">standard, 16 modes</output>
       </div>
+      <!-- How long the high modes ring against the fundamental: the balance between the
+           mass and stiffness damping terms. Left is dull, right is bright. -->
+      <div class="console-group console-detail">
+        <label class="console-label" for="erae-overtones">overtones</label>
+        <input type="range" id="erae-overtones" min="0" max="100" step="1" value="50" autocomplete="off" aria-describedby="erae-overtones-out" />
+        <output class="console-datum" id="erae-overtones-out" for="erae-overtones">standard, 0.50</output>
+      </div>
       <label class="console-group console-toggle">
         <input type="checkbox" id="erae-press" checked />
         <span>pressing off the drum bends pitch</span>

@@ -524,6 +524,14 @@ const RING_DEFAULT = 1.7;
 // 3 s, so even the circle's fundamental falls 60 dB inside synth.js's render cap.
 const RING_MAX = 3;
 const RING_BALANCE = 0.5;
+// decayTimes' brightness: the balance between the mass and stiffness damping terms.
+// The home page always uses RING_BALANCE. Only the Erae page's overtones slider
+// moves it, through setOvertones(): 0 is dull, where the high modes die fast, and
+// 1 bright, where they last almost as long as the fundamental.
+let ringBalance = RING_BALANCE;
+function setOvertones(balance) {
+  ringBalance = Math.min(1, Math.max(0, balance));
+}
 
 /** Base decay seconds for the ring-out slider, log interpolated through the anchors. */
 function ringBase(value = Number(els.bright.value)) {
@@ -739,7 +747,7 @@ function strike(x, y, vel = 1) {
   const amps = audibleAmps(projected, state.norms, state.freqs, contactRatio(), referenceHz());
   ring({
     amps,
-    taus: decayTimes(state.freqs, ringBase(), RING_BALANCE, referenceHz()),
+    taus: decayTimes(state.freqs, ringBase(), ringBalance, referenceHz()),
     kind: 'strike',
     x,
     y,
@@ -768,7 +776,7 @@ function playModeAlone(i) {
   amps[i] = 1;
   // A lone sinusoid needs far less gain than a strike to reach the same level.
   // Its peak sits well under the limiter's knee, so it renders as a pure tone.
-  ring({ amps, taus: decayTimes(freqs, ringBase(), RING_BALANCE, referenceHz()), kind: 'mode', gain: 0.45 });
+  ring({ amps, taus: decayTimes(freqs, ringBase(), ringBalance, referenceHz()), kind: 'mode', gain: 0.45 });
   setSelected(els.spectrum, i);
   showModeReadout(i, true);
 }
@@ -829,6 +837,8 @@ function startErae(setupErae) {
       simLink: el('erae-sim-link'),
       detail: el('erae-detail'),
       detailOut: el('erae-detail-out'),
+      overtones: el('erae-overtones'),
+      overtonesOut: el('erae-overtones-out'),
     },
     strike,
     containsPoint: (x, y) => board.containsShapePoint(x, y),
@@ -839,6 +849,7 @@ function startErae(setupErae) {
     selectShape: chooseShape,
     isSolving: () => !els.solving.hidden,
     setDetail,
+    setOvertones,
     setBend,
     advance: advanceHidden,
     drawing: {
