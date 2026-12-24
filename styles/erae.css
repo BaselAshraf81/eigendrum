@@ -211,6 +211,111 @@
   }
 }
 
+/* ------------------------------------------------------------------ video */
+
+/* A link with a poster from this site until it is pressed; then video.js swaps in
+   the YouTube player at the same size. Nothing here moves, so reduced motion needs
+   no override. */
+.erae-video {
+  border-top: var(--rule) solid var(--ink);
+  padding: 1.6rem 1.5rem 2.25rem;
+}
+.erae-video h2 {
+  margin: 0 0 0.9rem;
+}
+.erae-video figure {
+  margin: 0;
+  max-width: 48rem;
+}
+.erae-video-facade,
+.erae-video-player {
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--plaster);
+}
+.erae-video-facade img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.erae-video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin: -2.25rem 0 0 -2.25rem;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--plaster);
+}
+.erae-video-play svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.erae-video-label {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0.4rem 0.75rem;
+  background: var(--ink);
+  color: var(--plaster);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.erae-video-label small {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.erae-video-facade:hover .erae-video-play,
+.erae-video-facade:focus-visible .erae-video-play,
+.erae-video-facade:hover .erae-video-label,
+.erae-video-facade:focus-visible .erae-video-label {
+  background: var(--chrome);
+  color: var(--ink);
+}
+.erae-video-facade:focus-visible,
+.erae-video-player:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.erae-video figcaption {
+  padding-top: 0.6rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  max-width: 62ch;
+}
+.erae-video figcaption a {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: var(--hair) solid var(--ink);
+}
+.erae-video figcaption a:hover {
+  background: var(--chrome);
+}
+@media (max-width: 34rem) {
+  .erae-video {
+    padding: 1.35rem 1rem 1.75rem;
+  }
+  .erae-video-play {
+    width: 3.5rem;
+    height: 3.5rem;
+    margin: -1.75rem 0 0 -1.75rem;
+  }
+}
+
 /* ---------------------------------------------------------- simulated erae */
 
 /* Docked simulator, only present with ?sim. Above the page, below the promo toast

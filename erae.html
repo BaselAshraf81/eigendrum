@@ -101,6 +101,37 @@
   <link rel="stylesheet" href="styles/erae.css" />
   <link rel="icon"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f0ede6'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23d8321c'/%3E%3Cpath d='M0 16h32' stroke='%2314120f' stroke-width='3'/%3E%3C/svg%3E" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": "Eigendrum and Erae 2",
+    "description": "Henry Lowengard plays Eigendrum on an Embodme Erae 2, with the solved drum and its nodal lines lit on the LEDs.",
+    "thumbnailUrl": [
+      "https://i.ytimg.com/vi/ZA51mWLG8yg/maxresdefault.jpg",
+      "https://eigendrum.com/assets/video/erae-henry-lowengard.jpg"
+    ],
+    "uploadDate": "2026-11-29",
+    "duration": "PT8M43S",
+    "embedUrl": "https://www.youtube.com/embed/ZA51mWLG8yg",
+    "url": "https://www.youtube.com/watch?v=ZA51mWLG8yg",
+    "inLanguage": "en",
+    "author": {
+      "@type": "Person",
+      "name": "Henry Lowengard"
+    },
+    "actor": {
+      "@type": "Person",
+      "name": "Henry Lowengard"
+    },
+    "about": {
+      "@type": "SoftwareApplication",
+      "name": "Eigendrum",
+      "url": "https://eigendrum.com/erae",
+      "applicationCategory": "MultimediaApplication"
+    }
+  }
+  </script>
 </head>
 
 <body data-page="erae">
@@ -363,6 +394,13 @@
         <input type="range" id="erae-overtones" min="0" max="100" step="1" value="50" autocomplete="off" aria-describedby="erae-overtones-out" />
         <output class="console-datum" id="erae-overtones-out" for="erae-overtones">standard, 0.50</output>
       </div>
+      <!-- The last strike's modes as JSON, or the drum's mode ratios as a Scala tuning. -->
+      <div class="console-group" role="group" aria-labelledby="console-save-h">
+        <span class="console-label" id="console-save-h">save modes</span>
+        <button type="button" id="erae-save-json" class="chip chip-tiny" aria-describedby="erae-save-status">json</button>
+        <button type="button" id="erae-save-scl" class="chip chip-tiny" aria-describedby="erae-save-status">scala .scl</button>
+        <span class="console-datum" id="erae-save-status" aria-live="polite"></span>
+      </div>
       <label class="console-group console-toggle">
         <input type="checkbox" id="erae-press" checked />
         <span>pressing off the drum bends pitch</span>
@@ -618,6 +656,13 @@
         they last almost as long as the main note. The middle is the home page's sound.
       </p>
       <p>
+        <b>save modes</b> keeps the numbers behind a strike. <b>json</b> saves the last strike:
+        each mode's frequency, decay time, Q and level, with the shape, mallet and sliders that
+        made it. <b>scala .scl</b> saves the drum's modes as a tuning, in cents above the lowest,
+        so another synth can play the partials as notes. The ratios come from the solve, so they
+        shift a little with the mesh. Neither needs an Erae.
+      </p>
+      <p>
         The pen draws inside the drum's own area, framed in dim lights, so a shape plays back
         at the size and place you drew it. <b>stretch drawings to fill the drum</b> widens or
         heightens a drawing to fill that area, which changes the shape and so the sound.
@@ -685,6 +730,22 @@
           pad for drawing, and a bend strip at the edge. Hold a pad for 3 seconds to draw your own shape
           for it; done on an empty canvas gives it back its own shape.
         </span>
+      </figcaption>
+    </figure>
+  </section>
+  <section class="erae-video" id="erae-video" aria-labelledby="erae-video-h">
+    <h2 id="erae-video-h">played on an erae 2</h2>
+    <figure>
+      <a class="erae-video-facade" href="https://www.youtube.com/watch?v=ZA51mWLG8yg" data-video-id="ZA51mWLG8yg"
+         data-video-title="Eigendrum and Erae 2, played by Henry Lowengard"
+         aria-label="play video: Eigendrum and Erae 2, played by Henry Lowengard, 8 min 43 s. Loads YouTube.">
+        <img src="assets/video/erae-henry-lowengard.jpg" width="1280" height="720" alt="" loading="lazy" decoding="async" />
+        <span class="erae-video-play" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
+        <span class="erae-video-label" aria-hidden="true">play video <small>loads YouTube</small></span>
+      </a>
+      <figcaption>
+        Henry Lowengard plays Eigendrum on his Erae 2, 8 min 43 s. Video by Henry Lowengard
+        on YouTube. There is also <a href="https://www.youtube.com/watch?v=ofygQqW8y9c">a second demo</a>.
       </figcaption>
     </figure>
   </section>

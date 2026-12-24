@@ -48,6 +48,13 @@
         <input type="range" id="erae-overtones" min="0" max="100" step="1" value="50" autocomplete="off" aria-describedby="erae-overtones-out" />
         <output class="console-datum" id="erae-overtones-out" for="erae-overtones">standard, 0.50</output>
       </div>
+      <!-- The last strike's modes as JSON, or the drum's mode ratios as a Scala tuning. -->
+      <div class="console-group" role="group" aria-labelledby="console-save-h">
+        <span class="console-label" id="console-save-h">save modes</span>
+        <button type="button" id="erae-save-json" class="chip chip-tiny" aria-describedby="erae-save-status">json</button>
+        <button type="button" id="erae-save-scl" class="chip chip-tiny" aria-describedby="erae-save-status">scala .scl</button>
+        <span class="console-datum" id="erae-save-status" aria-live="polite"></span>
+      </div>
       <label class="console-group console-toggle">
         <input type="checkbox" id="erae-press" checked />
         <span>pressing off the drum bends pitch</span>

@@ -88,8 +88,9 @@ with implicit multiplication, `|x|` for absolute value, and `square`/`tri` waves
 period `tau` for teeth and facets. Expressions are compiled by a recursive-descent
 parser, never by `eval` or `new Function`, because shapes travel in the URL fragment
 and an expression is therefore untrusted input arriving from somebody else's link.
-Three classes of formula are refused rather than answered: undefined somewhere on
-the sweep, self-crossing (no interior to solve on), or too thin to mesh honestly.
+Four classes of formula are refused rather than answered: undefined somewhere on
+the sweep, self-crossing (no interior to solve on), too thin to mesh honestly, or a
+parametric curve that does not end where it started (the message gives both points).
 
 ## Technical facts
 
@@ -105,7 +106,9 @@ the sweep, self-crossing (no interior to solve on), or too thin to mesh honestly
 - Keyboard operable throughout, WCAG AA contrast, honours `prefers-reduced-motion`.
 - Erae 2 support has its own page, https://eigendrum.com/erae: in Chrome or Opera the drum is
   drawn on the controller's LEDs and a tap on its surface strikes it. It needs one API zone
-  placed in Erae Lab.
+  placed in Erae Lab. The page also has a video of Henry Lowengard playing it, and saves a
+  strike's modes as JSON or the drum's mode ratios as a Scala `.scl` tuning, with or without
+  an Erae. Playing the video loads YouTube; nothing loads before.
 - Free, no ads, no accounts, no sign-up. The shape stays in your browser.
 
 ## Links

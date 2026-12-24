@@ -48,6 +48,16 @@ Tap done to close the outline and solve it. If it is refused, the border flashes
 To draw a shape for a pad, hold the pad still for 3 seconds: it turns violet as you hold, then the canvas opens with the status reading `drawing for button N`. A tap on the empty pad opens it straight away. If the pad already has a shape of yours, it starts on the canvas. Done saves the outline to that pad, in this browser's local storage, and plays it; the pad then shows one brighter corner. Clear then done on an empty canvas gives the pad back its own shape, or leaves the empty pad empty. `reset buttons` in the console forgets every drawn pad.
 The sensor jitters, so points closer than a quarter of an LED are dropped, points off the edge are pulled back to it, and the outline is smoothed a little before it is solved. A finger that goes quiet for half a second counts as lifted, because a Release can get lost.
 
+## Saving modes
+
+The console's `save modes` group works with or without an Erae. `json` saves the last strike on the current drum as `eigendrum-<shape>-modes.json`: each mode's eigenvalue, frequency, ratio and cents above mode 1, decay time and Q, plus three honestly named levels: the signed geometric projection, the signed audible modal amplitude, and the level relative to the loudest mode of that strike (with its dB, relative only). A mode more than 100 dB down, such as one whose nodal line runs under the mallet, exports as an exact 0 with `silent: true` and dB `null`. The file also records the shape and a link back to it, the mesh, the strike position, the mallet and the sliders that made it, and a legend for every level. There is no absolute dB anywhere, because the model has no calibrated sound level.
+
+`scala .scl` saves `eigendrum-<shape>.scl`, a Scala tuning with every mode from 2 up as cents above mode 1, so another synth can play the partials as notes. It needs no strike. The ratios come from P1 finite element eigenvalues, which are upper bounds on the exact ones, so they shift a little with the mesh and with the `detail` setting. The file says so in its comments. The code is `src/app/modeexport.js` and `src/app/erae/save.js`, tested in `tests/export.test.mjs`.
+
+## Video
+
+Below the setup section is a video of Henry Lowengard playing Eigendrum on his Erae 2. Until it is pressed it is a link with a poster served from this site, so the page asks YouTube for nothing. A plain click or Enter swaps in the player from youtube-nocookie.com; a ctrl or middle click opens the YouTube page instead. From `file://` it stays a link, because YouTube refuses to play an embed without a referrer. The markup and the VideoObject structured data are both built from `tools/erae-page/video.mjs`.
+
 ## Try it without an Erae
 
 You need Node 20 or newer and Chrome or Opera.

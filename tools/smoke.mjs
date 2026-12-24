@@ -11,7 +11,8 @@
  */
 
 import puppeteer from 'puppeteer';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { sep } from 'node:path';
 
 const BASE = process.env.BASE || 'http://localhost:8080';
 const OUT = new URL('../.smoke/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -74,9 +75,10 @@ async function main() {
 
   // Erae support lives on /erae. The home page must not fetch any of it.
   const eraeLoads = await page.evaluate(() =>
-    performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /\/src\/app\/erae\/|\/tools\/erae-sim\/|\/styles\/erae\.css/.test(u)),
+    performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /\/src\/app\/erae\/|\/tools\/erae-sim\/|\/styles\/erae\.css|\/src\/app\/modeexport\.js|\/assets\/video\/|youtube|ytimg|googlevideo/.test(u)),
   );
-  if (eraeLoads.length) problems.push(`home page loaded Erae files: ${eraeLoads.join(', ')}`);
+  if (eraeLoads.length) problems.push(`home page loaded Erae or video files: ${eraeLoads.join(', ')}`);
+  console.log('home page Erae, export or YouTube fetches:', eraeLoads.length);
 
   const first = await page.evaluate(() => ({
     readout: document.querySelector('#readout').textContent.trim(),
@@ -580,6 +582,8 @@ async function main() {
   await sleep(400);
   await shot(page, 'keyboard-strike');
 
+  await eraeVideoAndSave(browser);
+
   await browser.close();
 
   console.log('\n----------------------------------------');
@@ -592,6 +596,141 @@ async function main() {
     console.log('All browser checks passed.');
     console.log(`Screenshots in ${OUT}`);
   }
+}
+
+/**
+ * /erae: the video facade must ask YouTube for nothing until it is pressed, a
+ * modified click must leave it in place, a plain click must embed the no-cookie
+ * player and focus it, and the save modes buttons must save real files. YouTube
+ * hosts are aborted, so the run sends Google nothing and is the same offline.
+ */
+async function eraeVideoAndSave(browser) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 950, deviceScaleFactor: 1 });
+  const ownOrigin = new URL(BASE).origin;
+  const fromOwnOrigin = (m) => {
+    try {
+      return new URL(m.location()?.url || '').origin === ownOrigin;
+    } catch {
+      return true;
+    }
+  };
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || m.text().startsWith('Failed to load resource')) return;
+    // The player frame, or its aborted load, is YouTube's business.
+    if (fromOwnOrigin(m)) problems.push(`/erae console.error: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`/erae pageerror: ${e.message}`));
+  page.on('response', (r) => {
+    if (r.status() >= 400 && r.url().startsWith(ownOrigin)) problems.push(`/erae HTTP ${r.status()}: ${r.url()}`);
+  });
+  // Watched from the start, but only intercepted just before play: interception
+  // from page load stalls the solver worker's module imports on a cold cache.
+  const youtube = [];
+  const blocked = /youtube|ytimg|googlevideo|doubleclick/;
+  page.on('request', (r) => {
+    if (blocked.test(r.url())) youtube.push(r.url());
+  });
+  const downloads = `${OUT}downloads`;
+  rmSync(downloads, { recursive: true, force: true });
+  mkdirSync(downloads, { recursive: true });
+  try {
+    const cdp = await browser.target().createCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads.replace(/\//g, sep) });
+  } catch (err) {
+    warnings.push(`could not route downloads: ${err.message}`);
+  }
+
+  console.log(`\n-- /erae video and save modes --`);
+  await page.goto(`${BASE}/erae`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#facts')?.children.length > 0, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#solving')?.hidden, { timeout: 30000 });
+  // The Erae module (which mounts the facade and the buttons) loads after the page.
+  await page.waitForFunction(() => window.performance.getEntriesByType('resource').some((e) => e.name.includes('/src/app/erae/video.js')), { timeout: 15000 });
+  await sleep(300);
+  await page.evaluate(() => document.querySelector('.erae-video').scrollIntoView());
+  await sleep(500);
+  if (youtube.length) problems.push(`/erae asked YouTube for something before play: ${youtube.join(', ')}`);
+  console.log('YouTube requests before play:', youtube.length);
+  await shot(page, 'erae-video-facade');
+
+  // A ctrl click is the browser's (new tab), not ours: no player, and the facade stays.
+  const ctrl = await page.evaluate(() => {
+    const a = document.querySelector('.erae-video-facade');
+    // Stand in for the new tab without opening one. Added after video.js's listener.
+    const stop = (e) => e.preventDefault();
+    a.addEventListener('click', stop);
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
+    a.removeEventListener('click', stop);
+    return { iframes: document.querySelectorAll('iframe').length, facade: !!document.querySelector('.erae-video-facade') };
+  });
+  if (ctrl.iframes !== 0 || !ctrl.facade) problems.push(`a ctrl click changed the facade: ${JSON.stringify(ctrl)}`);
+
+  if (youtube.length) problems.push(`a ctrl click asked YouTube for something: ${youtube.join(', ')}`);
+
+  // From here on YouTube hosts are aborted, so the player frame sends Google nothing.
+  await page.setRequestInterception(true);
+  page.on('request', (r) => (blocked.test(r.url()) ? r.abort() : r.continue()));
+  await page.focus('.erae-video-facade');
+  await page.keyboard.press('Enter');
+  await sleep(300);
+  const played = await page.evaluate(() => {
+    const frames = [...document.querySelectorAll('iframe.erae-video-player')];
+    return {
+      count: frames.length,
+      src: frames[0]?.src || '',
+      focused: document.activeElement === frames[0],
+      title: frames[0]?.title || '',
+    };
+  });
+  console.log('player after Enter:', played.count, played.src, 'focused:', played.focused);
+  if (played.count !== 1 || !played.src.startsWith('https://www.youtube-nocookie.com/embed/ZA51mWLG8yg')) {
+    problems.push(`Enter on the facade did not embed the no-cookie player: ${JSON.stringify(played)}`);
+  }
+  if (!played.focused) problems.push('the video player did not take focus after play');
+  await shot(page, 'erae-video-player');
+
+  // Save modes: json needs a strike first; .scl does not.
+  const status = () => page.$eval('#erae-save-status', (e) => e.textContent.trim());
+  await page.click('#erae-save-json');
+  const before = await status();
+  if (before !== 'strike the drum first, then save its modes') problems.push(`json before a strike said "${before}"`);
+  await page.click('#erae-save-scl');
+  const scl = await status();
+  await page.evaluate(() => document.querySelector('#board').scrollIntoView());
+  const box = await page.$eval('#board', (c) => {
+    const r = c.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  await page.mouse.click(box.x + box.w * 0.5, box.y + box.h * 0.5);
+  await sleep(300);
+  await page.click('#erae-save-json');
+  const json = await status();
+  console.log('save status:', [before, scl, json].join(' | '));
+  if (scl !== 'saved eigendrum-circle.scl') problems.push(`.scl save said "${scl}"`);
+  if (json !== 'saved eigendrum-circle-modes.json') problems.push(`json save said "${json}"`);
+  await page.evaluate(() => document.querySelector('.console').scrollIntoView());
+  await shot(page, 'erae-save-modes');
+
+  // The saved files themselves. Downloads in headless Chrome can lag, so wait a little.
+  let files = [];
+  for (let i = 0; i < 20 && files.length < 2; i++) {
+    await sleep(200);
+    files = readdirSync(downloads).filter((f) => !f.endsWith('.crdownload'));
+  }
+  const jsonFile = files.find((f) => f.endsWith('-modes.json'));
+  const sclFile = files.find((f) => f.endsWith('.scl'));
+  if (!jsonFile || !sclFile) {
+    warnings.push(`/erae downloads not seen (${files.join(', ') || 'none'}); the status text was checked instead`);
+  } else {
+    const data = JSON.parse(readFileSync(`${downloads}/${jsonFile}`, 'utf8'));
+    const text = readFileSync(`${downloads}/${sclFile}`, 'utf8');
+    const body = text.split('\n').filter((l) => l && !l.startsWith('!'));
+    console.log(`saved: ${jsonFile} (${data.modes.length} modes, format ${data.format} v${data.version}), ${sclFile} (${body.length - 2} pitches)`);
+    if (data.format !== 'eigendrum-modes' || data.modes.length !== 16) problems.push('saved json is not a 16-mode eigendrum-modes file');
+    if (Number(body[1]) !== 15 || body.length !== 17) problems.push('saved .scl does not list 15 pitches');
+  }
+  await page.close();
 }
 
 main().catch((err) => {

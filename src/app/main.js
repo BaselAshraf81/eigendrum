@@ -339,6 +339,12 @@ function solve(source, { keepNotice = false } = {}) {
   const { polygon, align } = normalizeShape(rawPolygon, preset?.latticePitch || 0);
 
   state.source = source;
+  // Becomes state.outline when this request solves: the unit-area outline the
+  // mode export reports, in the same frame as strike positions.
+  state.pendingOutline = polygon;
+  // The node budget this request asked for, so a failed detail re-solve does
+  // not change what the export reports for the mesh on screen.
+  state.pendingTargetNodes = detail().nodes;
   state.presetId = preset ? preset.id : null;
   state.formula = source.kind === 'formula' ? source.formula : null;
   state.requestId += 1;
@@ -394,6 +400,9 @@ function onSolved(msg) {
   state.selectedMode = 0;
   state.cursor = { x: 0, y: 0 };
   state.lastWav = null;
+  state.outline = state.pendingOutline;
+  state.targetNodes = state.pendingTargetNodes;
+  state.lastStrike = null;
 
   recomputeFrequencies();
   board.setDrum(state.drum);
@@ -744,19 +753,42 @@ function strike(x, y, vel = 1) {
     malletRadius(),
     state.weights,
   );
-  const amps = audibleAmps(projected, state.norms, state.freqs, contactRatio(), referenceHz());
+  const ratio = contactRatio();
+  const refHz = referenceHz();
+  const amps = audibleAmps(projected, state.norms, state.freqs, ratio, refHz);
+  const taus = decayTimes(state.freqs, ringBase(), ringBalance, refHz);
+  const gain = TARGET_PEAK / headroom();
   ring({
     amps,
-    taus: decayTimes(state.freqs, ringBase(), ringBalance, referenceHz()),
+    taus,
     kind: 'strike',
     x,
     y,
-    gain: TARGET_PEAK / headroom(),
+    gain,
     // vel scales only the one per-drum gain, never the modal amplitudes, so nodal
     // zeros stay exact and a soft hit is the same timbre, quieter.
     vel,
-    ratio: contactRatio(),
+    ratio,
   });
+  // What the /erae "save modes" json writes: the numbers this strike used, copied
+  // so a later slider move or bend cannot change a strike already made.
+  state.lastStrike = {
+    x,
+    y,
+    malletRadius: malletRadius(),
+    contactRatio: ratio,
+    contactSeconds: 1 / (ratio * refHz),
+    velocity: vel,
+    referenceHz: refHz,
+    ringOutSeconds: ringBase(),
+    dampingBrightness: ringBalance,
+    playbackRate: state.bend,
+    renderGain: gain * vel,
+    freqs: Float64Array.from(state.freqs),
+    projected: Float64Array.from(projected),
+    amps: Float64Array.from(amps),
+    taus: Float64Array.from(taus),
+  };
   // Say what is actually on screen. Leaving the readout on "Mode 8" while sixteen
   // modes ring together would be the interface lying about the physics.
   showStruckReadout(amps);
@@ -839,7 +871,11 @@ function startErae(setupErae) {
       detailOut: el('erae-detail-out'),
       overtones: el('erae-overtones'),
       overtonesOut: el('erae-overtones-out'),
+      saveJson: el('erae-save-json'),
+      saveScl: el('erae-save-scl'),
+      saveStatus: el('erae-save-status'),
     },
+    modes: { snapshot: modeSnapshot, download },
     strike,
     containsPoint: (x, y) => board.containsShapePoint(x, y),
     ensureAudio,
@@ -1603,6 +1639,48 @@ function download(blob, filename) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/**
+ * The numbers the /erae "save modes" buttons export (see modeexport.js), or null
+ * while there is no finished solve to describe. Reads results only: nothing here
+ * meshes or solves.
+ */
+function modeSnapshot() {
+  if (!state.drum || !els.solving.hidden || !state.outline) return null;
+  const source = state.solvedSource;
+  const preset = source.kind === 'preset' ? PRESETS_BY_ID.get(source.id) : null;
+  const formula = source.kind === 'formula' ? source.formula : null;
+  const d = state.diagnostics;
+  return {
+    shape: {
+      source: source.kind,
+      id: preset ? preset.id : null,
+      name: preset ? preset.name : formula ? formulaLabel(formula) : 'drawn shape',
+      formula: formula ? { ...formula } : null,
+      link: shareUrl(
+        preset
+          ? { kind: 'preset', id: preset.id }
+          : formula
+            ? { kind: 'formula', formula }
+            : { kind: 'custom', polygon: state.outline },
+      ),
+      outline: state.outline.map((p) => ({ x: p.x, y: p.y })),
+    },
+    mesh: {
+      nodes: d.nodeCount,
+      interiorNodes: d.interiorCount,
+      triangles: d.triangleCount,
+      h: d.h,
+      minAngleDeg: d.minAngleDeg,
+      areaError: d.areaError,
+      targetNodes: state.targetNodes,
+    },
+    eigenvalues: Float64Array.from(state.drum.eigenvalues),
+    referenceHz: referenceHz(),
+    fundamentalHz: state.freqs[0],
+    strike: state.lastStrike,
+  };
 }
 
 window.addEventListener('resize', () => {

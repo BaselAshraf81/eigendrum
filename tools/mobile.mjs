@@ -119,6 +119,52 @@ for (const [name, width, height] of [
   await page.close();
 }
 
+// /erae at 360 px: the video facade fits, nothing overflows, and the save modes
+// buttons are on screen when scrolled to. Nothing is clicked, so any YouTube
+// request is a failure.
+{
+  const page = await browser.newPage();
+  await page.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  page.on('pageerror', (e) => problems.push(`erae 360 pageerror: ${e.message}`));
+  page.on('request', (r) => {
+    if (/youtube|ytimg|googlevideo|doubleclick/.test(r.url())) problems.push(`erae 360 asked YouTube for ${r.url()} without a click`);
+  });
+  await page.goto(`${BASE}/erae`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#facts')?.children.length > 0, { timeout: 30000 });
+  await sleep(800);
+  const visible = (sel) =>
+    page.evaluate((s) => {
+      const e = document.querySelector(s);
+      if (!e) return null;
+      e.scrollIntoView({ block: 'center' });
+      const r = e.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return {
+        x: Math.round(r.x),
+        right: Math.round(r.right),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        inView: r.x >= 0 && r.right <= window.innerWidth + 1 && r.width > 0 && r.height > 0,
+        reachable: !!hit && (hit === e || e.contains(hit)),
+      };
+    }, sel);
+  const json = await visible('#erae-save-json');
+  const scl = await visible('#erae-save-scl');
+  await page.screenshot({ path: `${OUT}mobile-erae-save.png`, fullPage: false });
+  const facade = await visible('.erae-video-facade');
+  await page.screenshot({ path: `${OUT}mobile-erae-video.png`, fullPage: false });
+  const widths = await page.evaluate(() => ({ docWidth: document.documentElement.scrollWidth, viewWidth: window.innerWidth }));
+  console.log('\nerae (360x800):', { ...widths, facade, json, scl });
+  if (widths.docWidth > widths.viewWidth + 1) {
+    problems.push(`erae 360: horizontal overflow (${widths.docWidth} > ${widths.viewWidth})`);
+  }
+  if (!facade?.inView) problems.push(`erae 360: the video facade does not fit (${JSON.stringify(facade)})`);
+  for (const [n, b] of [['json', json], ['scl', scl]]) {
+    if (!b?.inView || !b.reachable) problems.push(`erae 360: the save ${n} button is not visible (${JSON.stringify(b)})`);
+  }
+  await page.close();
+}
+
 await browser.close();
 
 for (const w of warnings) console.log('warning: ' + w);

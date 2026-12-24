@@ -24,6 +24,8 @@ import { forgetPads, loadPads, savePads, storedForm } from './pads.js';
 import { freqToNote } from '../../audio/notes.js';
 import { startBackground, stopBackground } from './background.js';
 import { mountDetail, mountOvertones } from './detail.js';
+import { mountSave } from './save.js';
+import { mountVideo } from './video.js';
 
 // A page whose frame loop has been silent this long is hidden, minimised or covered, whatever document.hidden says.
 const FRAME_STALE_MS = 120;
@@ -96,11 +98,15 @@ function loadSimShim() {
  * bracket the mode, preview(points) shows the stroke so far on the canvas, and
  * submit(points) runs the same conversion and solve as a mouse stroke and returns
  * { ok, error }. Points are in the stroke space of the on-screen draw mode.
+ * modes: { snapshot, download } for the save modes buttons (els.saveJson,
+ * els.saveScl, els.saveStatus); see save.js.
  */
-export function setupErae({ state, els, strike, containsPoint, ensureAudio, sliders, presetIds, selectPreset, selectShape, isSolving, setDetail, setOvertones, setBend, advance, drawing }) {
-  // The detail and overtones sliders work with or without an Erae connected.
+export function setupErae({ state, els, strike, containsPoint, ensureAudio, sliders, presetIds, selectPreset, selectShape, isSolving, setDetail, setOvertones, setBend, advance, drawing, modes }) {
+  // The video, the detail and overtones sliders and the save buttons work with or without an Erae connected.
+  mountVideo();
   mountDetail(els.detail, els.detailOut, setDetail);
   mountOvertones(els.overtones, els.overtonesOut, setOvertones);
+  mountSave({ json: els.saveJson, scl: els.saveScl, status: els.saveStatus }, modes);
   const raster = new EraeRaster();
   const leds = new LedStream((x, y, w, h, rgb) => link.send(x, y, w, h, rgb));
   const press = new PressTracker();

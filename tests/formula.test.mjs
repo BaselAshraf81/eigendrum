@@ -193,6 +193,48 @@ test('a curve that does not close is refused, with the reason', () => {
   const out = parametricToPolygon('(1 + t)cos(t)', '(1 + t)sin(t)');
   assert.equal(out.ok, false);
   assert.match(out.error, /come back to where it started/);
+  // Its y comes back (about -1.8e-15 at 2 pi), so only x is named.
+  assert.match(out.error, /x\(t\) does not return/);
+  assert.ok(!out.error.includes('y(t) does not'), out.error);
+});
+
+test('an open graph like x = t is refused as not closed, not as thin or crossing', () => {
+  // Henry's tines: y returns, x runs from 0 to 2 pi. The implicit closing chord
+  // overlaps the tines, which used to be reported as "too thin".
+  const out = parametricToPolygon('t', '1+0.8*square(5t*t)');
+  assert.equal(out.ok, false);
+  assert.match(out.error, /come back to where it started/);
+  assert.ok(out.error.includes('(0.00, 1.80)'), out.error);
+  assert.ok(out.error.includes('(6.28, 1.80)'), out.error);
+  assert.match(out.error, /x\(t\) does not return/);
+  assert.ok(!out.error.includes('y(t)'), out.error);
+  assert.doesNotMatch(out.error, /too thin|crosses itself/);
+
+  const wave = parametricToPolygon('t', 'sin(t)');
+  assert.equal(wave.ok, false);
+  assert.match(wave.error, /come back to where it started/);
+  assert.doesNotMatch(wave.error, /crosses itself/);
+});
+
+test('the not-closed message names y alone, or both coordinates', () => {
+  const yOnly = parametricToPolygon('cos(t)', 'sin(t) + t/3');
+  assert.equal(yOnly.ok, false);
+  assert.match(yOnly.error, /y\(t\) does not return/);
+  assert.ok(!yOnly.error.includes('x(t)'), yOnly.error);
+
+  const both = parametricToPolygon('t + cos(t)', 't + sin(t)');
+  assert.equal(both.ok, false);
+  assert.ok(both.error.includes('(1.00, 0.00)') && both.error.includes('(7.28, 6.28)'), both.error);
+  assert.match(both.error, /x\(t\) and y\(t\) do not return/);
+
+  for (const msg of [yOnly.error, both.error]) assert.doesNotMatch(msg, /[\u2013\u2014]/);
+});
+
+test('the polar formula suggested for an open curve really solves', () => {
+  const { error } = parametricToPolygon('t', '1+0.8*square(5t*t)');
+  const m = error.match(/polar formula r = (.+)\.$/);
+  assert.ok(m, error);
+  assert.equal(polarToPolygon(m[1]).ok, true);
 });
 
 test('a self-crossing parametric curve is refused', () => {

@@ -43,7 +43,7 @@ function roundness(poly) {
 
 const MIN_ROUNDNESS = 0.02;
 
-function finishCurve(points, { closingGap = 0 } = {}) {
+function finishCurve(points) {
   if (points.length < 8) {
     return { ok: false, error: 'That formula does not trace enough of a curve to be a drum.' };
   }
@@ -87,15 +87,6 @@ function finishCurve(points, { closingGap = 0 } = {}) {
       error:
         "That shape is too thin to mesh accurately - it would give back numbers " +
         "that look fine but aren't.",
-    };
-  }
-
-  if (closingGap > 0.08) {
-    return {
-      ok: false,
-      error:
-        "That curve doesn't come back to where it started, so closing it would need a " +
-        'straight jump across the shape. Check the periods in x and y.',
     };
   }
 
@@ -180,7 +171,36 @@ export function parametricToPolygon(sourceX, sourceY) {
     ? Math.hypot(endX - points[0].x, endY - points[0].y) / span
     : 0;
 
-  return finishCurve(points, { closingGap: gap });
+  // Refuse here, before finishCurve(). Closing the polygon implicitly draws that
+  // chord, and the outline it makes usually fails a later check with a message
+  // about the symptom (too thin, crosses itself) instead of the cause.
+  if (gap > 0.08) {
+    return { ok: false, error: notClosedMessage(points[0], { x: endX, y: endY }, span) };
+  }
+  return finishCurve(points);
+}
+
+/**
+ * Names which coordinate fails to return after one turn, with both end points in
+ * the units the visitor typed. A coordinate counts as not returning when it moves
+ * more than 4% of the span; a gap over 8% always has at least one such coordinate.
+ */
+function notClosedMessage(start, end, span) {
+  const xOpen = Math.abs(end.x - start.x) / span > 0.04;
+  const yOpen = Math.abs(end.y - start.y) / span > 0.04;
+  const which = xOpen && yOpen
+    ? 'x(t) and y(t) do not return to their starting values'
+    : `${xOpen ? 'x(t)' : 'y(t)'} does not return to its starting value`;
+  // Rounding -1e-15 would print "-0.00".
+  const num = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+  const pt = (p) => `(${num(p.x)}, ${num(p.y)})`;
+  return (
+    `That curve doesn't come back to where it started: it begins at ${pt(start)} at t = 0 ` +
+    `and ends at ${pt(end)} at t = ${TAU.toFixed(2)}. ${which}, ` +
+    'and a drum needs a closed outline. Use terms that repeat every turn, such as cos(3t) ' +
+    'or square(5t), with whole numbers in front of t. For a ring of tines, try the polar ' +
+    'formula r = 1 + 0.3square(8t).'
+  );
 }
 
 /**

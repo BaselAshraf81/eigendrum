@@ -22,6 +22,7 @@ import { EXTRA_SHAPES } from '../../src/app/erae/shapes.js';
 import { PRESETS } from '../../src/app/presets.js';
 import { freqToNote } from '../../src/audio/notes.js';
 import { besselJ1, besselJZero } from '../../src/math/bessel.js';
+import { VIDEO } from './video.mjs';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const ROOT = at('../../');
@@ -37,6 +38,20 @@ const DESCRIPTION =
 
 let html = read(ROOT + 'index.html');
 
+if (!/^[A-Za-z0-9_-]{11}$/.test(VIDEO.id)) {
+  console.error(`erae page: the video id "${VIDEO.id}" in tools/erae-page/video.mjs is not a YouTube id.`);
+  process.exit(1);
+}
+/** The same rule as edit(), for the placeholders in setup.html. */
+function fill(text, placeholder, value) {
+  const hits = text.split(placeholder).length - 1;
+  if (hits !== 1) {
+    console.error(`erae page: the placeholder "${placeholder.trim()}" matched ${hits} times in setup.html, expected once.`);
+    process.exit(1);
+  }
+  return text.replace(placeholder, () => value);
+}
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function edit(name, pattern, replacement) {
   const hits = typeof pattern === 'string' ? html.split(pattern).length - 1 : (html.match(new RegExp(pattern.source, 'g')) || []).length;
   if (hits !== 1) {
@@ -59,12 +74,76 @@ edit('twitter:description', /<meta name="twitter:description"\s+content="[^"]*" 
 // The structured data answers questions about the home page, so it stays there.
 edit('json-ld', /\n *<!-- Machine-readable summary[\s\S]*?<script type="application\/ld\+json">[\s\S]*?<\/script>\n/, '\n');
 edit('stylesheet', /<link rel="stylesheet" href="styles\/app\.css[^"]*" \/>\n/, (m) => m + '  <link rel="stylesheet" href="styles/erae.css" />\n');
+// The video on this page, in its own block: the home page has no video.
+edit('video json-ld', '</head>\n', videoJsonLd() + '</head>\n');
 
 // ------------------------------------------------------------------ body
 edit('body', '<body>\n', '<body data-page="erae">\n');
 edit('masthead end', '</header>\n', '</header>\n' + read(at('console.html')));
-edit('press band', / *<!-- -+ press band[\s\S]*?<section class="press"[\s\S]*?<\/section>\n/, read(at('setup.html')).replace('<!-- surface -->\n', surface()));
+let setup = read(at('setup.html'));
+setup = fill(setup, '<!-- surface -->\n', surface());
+setup = fill(setup, '<!-- video -->\n', video());
+edit('press band', / *<!-- -+ press band[\s\S]*?<section class="press"[\s\S]*?<\/section>\n/, setup);
 edit('footer link', '<a href="/erae">Play it on an Erae 2</a>', '<a href="/">Eigendrum without an Erae</a>');
+
+/**
+ * The video below the setup section: a link to the watch page with a poster from
+ * this site, so nothing is fetched from YouTube until src/app/erae/video.js turns a
+ * click into the player. The accessible name starts with the visible "play video".
+ */
+function video() {
+  const v = VIDEO;
+  const who = `${v.title}, played by ${v.performer}`;
+  return [
+    '  <section class="erae-video" id="erae-video" aria-labelledby="erae-video-h">',
+    '    <h2 id="erae-video-h">played on an erae 2</h2>',
+    '    <figure>',
+    `      <a class="erae-video-facade" href="${esc(v.watchUrl)}" data-video-id="${esc(v.id)}"`,
+    `         data-video-title="${esc(who)}"`,
+    `         aria-label="${esc(`play video: ${who}, ${v.durationText}. Loads YouTube.`)}">`,
+    `        <img src="${esc(v.poster)}" width="1280" height="720" alt="" loading="lazy" decoding="async" />`,
+    '        <span class="erae-video-play" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>',
+    '        <span class="erae-video-label" aria-hidden="true">play video <small>loads YouTube</small></span>',
+    '      </a>',
+    '      <figcaption>',
+    `        ${esc(v.performer)} plays Eigendrum on his Erae 2, ${esc(v.durationText)}. Video by ${esc(v.performer)}`,
+    `        on YouTube. There is also <a href="${esc(v.second.url)}">${esc(v.second.title)}</a>.`,
+    '      </figcaption>',
+    '    </figure>',
+    '  </section>',
+    '',
+  ].join('\n');
+}
+
+/** VideoObject structured data for the same video, from the same constant. */
+function videoJsonLd() {
+  const v = VIDEO;
+  const person = { '@type': 'Person', name: v.performer };
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    name: v.title,
+    description: v.description,
+    thumbnailUrl: [v.thumbnailUrl, v.posterAbsolute],
+    uploadDate: v.uploadDate,
+    duration: v.duration,
+    embedUrl: v.embedUrl,
+    url: v.watchUrl,
+    inLanguage: 'en',
+    author: person,
+    actor: person,
+    about: {
+      '@type': 'SoftwareApplication',
+      name: 'Eigendrum',
+      url: URL_,
+      applicationCategory: 'MultimediaApplication',
+    },
+  };
+  // Escaped so no value can close the script element.
+  const json = JSON.stringify(data, null, 2).replace(/</g, '\\u003c');
+  const body = json.split('\n').map((line) => `  ${line}`).join('\n');
+  return `  <script type="application/ld+json">\n${body}\n  </script>\n`;
+}
 
 /**
  * The 42 x 24 surface as an SVG, lit by the same layout and paint code as the

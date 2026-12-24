@@ -4,7 +4,8 @@
   fragments are not separate resources, so they are deliberately not listed here.
   Everything below is a real document with its own crawlable prose.
 -->
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://eigendrum.com/</loc>
     <lastmod>2026-11-25</lastmod>
@@ -31,13 +32,21 @@
   </url>
   <url>
     <loc>https://eigendrum.com/erae</loc>
-    <lastmod>2026-11-29</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
+    <video:video>
+      <video:thumbnail_loc>https://eigendrum.com/assets/video/erae-henry-lowengard.jpg</video:thumbnail_loc>
+      <video:title>Eigendrum and Erae 2</video:title>
+      <video:description>Henry Lowengard plays Eigendrum on an Embodme Erae 2, with the solved drum and its nodal lines lit on the LEDs.</video:description>
+      <video:player_loc>https://www.youtube.com/embed/ZA51mWLG8yg</video:player_loc>
+      <video:duration>523</video:duration>
+      <video:publication_date>2026-11-29</video:publication_date>
+    </video:video>
   </url>
   <url>
     <loc>https://eigendrum.com/privacy</loc>
-    <lastmod>2026-11-29</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
